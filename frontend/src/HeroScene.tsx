@@ -3,13 +3,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import * as THREE from 'three'
 
 /**
- * Hero scene: a stylized slice of Dhaka with the eight DMAs of the data pack.
+ * Hero scene: a stylized slice of Dhaka with the DMAs the API reports.
  *
- * What is data: DMA ids, names, centroids and every `note` line (rows of dma_master.csv,
- * dma_metrics.csv and work_orders.csv in Data_Pack/samples). Each DMA
- * is snapped from its real centroid to the nearest junction of the street grid.
- * What is illustration: the street grid, buildings, vehicles, river and the routes of the
- * water mains (the pack has no network topology).
+ * What is data (from GET /api/overview): DMA ids, names, centroids, which DMAs show night flow
+ * well above their own baseline, and every tag line. Each DMA is snapped from its centroid to the
+ * nearest junction of the street grid. What is illustration: the street grid, buildings, vehicles,
+ * river and the routes of the water mains (the Data_Pack has no network topology).
  */
 
 const STEP = 1.2 // street grid pitch
@@ -19,36 +18,35 @@ const ZJ = [-4, 6] as const // street lines at z = j * STEP
 const RIVER_Z = -6.2
 const snap = (v: number) => Math.round(v / STEP) * STEP
 
-const DMAS = [
-  { id: 'DMA-GUL-014', name: 'Mohammadpur Beribadh', lat: 23.7563, lon: 90.3689, risk: 0.7, note: 'night flow +18% vs baseline' },
-  { id: 'DMA-DHN-003', name: 'Dhanmondi Rd 27 West', lat: 23.7461, lon: 90.3824, risk: 0, note: 'billing batch on 30 Nov: artifact, not a leak' },
-  { id: 'DMA-MDP-007', name: 'Mirpur-10 Block A', lat: 23.8066, lon: 90.3683, risk: 1, note: 'night flow 15.0 → 23.4 kL/h' },
-  { id: 'DMA-UTT-011', name: 'Uttara Sector 7', lat: 23.8748, lon: 90.3985, risk: 0, note: '38,000 people · 15.1 km of pipe' },
-  { id: 'DMA-JTR-002', name: 'Jatrabari Kadamtali', lat: 23.7102, lon: 90.4431, risk: 0, note: 'suspected-leak work order WO-9155 open' },
-  { id: 'DMA-BRD-005', name: 'Johnson Road', lat: 23.724, lon: 90.4112, risk: 0, note: '29,000 people · 11.0 km of pipe' },
-  { id: 'DMA-MOT-012', name: 'Motijheel Commercial', lat: 23.7308, lon: 90.4175, risk: 0, note: '12,000 people · 8.3 km of pipe' },
-  { id: 'DMA-MDP-019', name: 'Mirpur-12 Pallabi', lat: 23.8221, lon: 90.3567, risk: 0, note: '61,000 people · 24.5 km of pipe' },
-].map((d) => ({
+export type HeroDma = { id: string; name: string; lat: number; lon: number; risk: number; note: string }
+
+/** North runs along +x, west (the river side) along -z. */
+const place = (d: HeroDma) => ({
   ...d,
-  // north runs along +x, west (the river side) along -z
   pos: new THREE.Vector3(snap((d.lat - 23.7925) * 46), 0, snap((d.lon - 90.4) * 80)),
   beam: 0.75 + d.risk * 1.35,
-}))
-type Dma = (typeof DMAS)[number]
-
-// mains follow the streets: [from, to, which axis to travel first]
-const MAINS: [number, number, 'x' | 'z'][] = [[7, 2, 'x'], [2, 3, 'x'], [2, 0, 'x'], [0, 1, 'x'], [1, 5, 'x'], [5, 6, 'x'], [6, 4, 'z'], [1, 6, 'x']]
-const PIPE_Y = 0.07
-const PATHS = MAINS.map(([a, b, first]) => {
-  const p = DMAS[a].pos.clone().setY(PIPE_Y)
-  const q = DMAS[b].pos.clone().setY(PIPE_Y)
-  const corner = first === 'x' ? new THREE.Vector3(q.x, PIPE_Y, p.z) : new THREE.Vector3(p.x, PIPE_Y, q.z)
-  const path = new THREE.CurvePath<THREE.Vector3>()
-  for (const [s, e] of [[p, corner], [corner, q]]) if (s.distanceTo(e) > 0.01) path.add(new THREE.LineCurve3(s, e))
-  return path
 })
-const SEGMENTS = PATHS.flatMap((p) => p.curves as THREE.LineCurve3[])
+type Dma = ReturnType<typeof place>
+
+// Illustrative mains along the streets between DMA ids: [from, to, which axis to travel first].
+const MAINS: [string, string, 'x' | 'z'][] = [
+  ['DMA-MDP-019', 'DMA-MDP-007', 'x'], ['DMA-MDP-007', 'DMA-UTT-011', 'x'], ['DMA-MDP-007', 'DMA-GUL-014', 'x'], ['DMA-GUL-014', 'DMA-DHN-003', 'x'],
+  ['DMA-DHN-003', 'DMA-BRD-005', 'x'], ['DMA-BRD-005', 'DMA-MOT-012', 'x'], ['DMA-MOT-012', 'DMA-JTR-002', 'z'], ['DMA-DHN-003', 'DMA-MOT-012', 'x'],
+]
+const PIPE_Y = 0.07
 const DOTS_PER_MAIN = 5
+
+function mainPaths(dmas: Dma[]) {
+  const at = new Map(dmas.map((d) => [d.id, d.pos]))
+  return MAINS.filter(([a, b]) => at.has(a) && at.has(b)).map(([a, b, first]) => {
+    const p = at.get(a)!.clone().setY(PIPE_Y)
+    const q = at.get(b)!.clone().setY(PIPE_Y)
+    const corner = first === 'x' ? new THREE.Vector3(q.x, PIPE_Y, p.z) : new THREE.Vector3(p.x, PIPE_Y, q.z)
+    const path = new THREE.CurvePath<THREE.Vector3>()
+    for (const [s0, e0] of [[p, corner], [corner, q]]) if (s0.distanceTo(e0) > 0.01) path.add(new THREE.LineCurve3(s0, e0))
+    return path
+  })
+}
 
 /* ---------- theme palettes: the canvas is transparent, so `fog` must equal the page background ---------- */
 
@@ -98,7 +96,8 @@ type Box = { x: number; z: number; w: number; h: number; d: number; color: strin
 type Tree = { x: number; z: number; s: number; color: string }
 
 const SPECIAL: Record<string, 'park' | 'lake' | 'mosque' | 'tank'> = { '-2,-1': 'lake', '2,1': 'park', '-5,0': 'park', '0,3': 'park', '4,-3': 'park', '0,-1': 'mosque', '-1,-3': 'tank', '3,0': 'tank' }
-const MOT = DMAS[6].pos
+// the commercial district (illustration: taller glass towers), placed on the Motijheel grid cell
+const DOWNTOWN = new THREE.Vector3(-2.4, 0, 1.2)
 
 const CITY = (() => {
   const rand = mulberry32(2026)
@@ -120,7 +119,7 @@ const CITY = (() => {
           tree(cx + Math.cos(a) * 0.41, cz + Math.sin(a) * 0.41)
         }
       if (kind) continue
-      const downtown = Math.hypot(cx - MOT.x, cz - MOT.z) < 1.5 // Motijheel: taller, glassier
+      const downtown = Math.hypot(cx - DOWNTOWN.x, cz - DOWNTOWN.z) < 1.5
       for (const ox of [-0.19, 0.19])
         for (const oz of [-0.19, 0.19]) {
           const x = cx + ox
@@ -379,13 +378,14 @@ function Landmarks({ pal }: { pal: Palette }) {
 
 /* ---------- water network ---------- */
 
-function Mains({ pal }: { pal: Palette }) {
+function Mains({ pal, paths }: { pal: Palette; paths: THREE.CurvePath<THREE.Vector3>[] }) {
   const flow = useRef<THREE.InstancedMesh>(null)
   const o = useMemo(() => new THREE.Object3D(), [])
+  const segments = useMemo(() => paths.flatMap((p) => p.curves as THREE.LineCurve3[]), [paths])
   useFrame(({ clock }) => {
     if (!flow.current) return
     const t = reducedMotion() ? 0 : clock.elapsedTime
-    PATHS.forEach((path, e) => {
+    paths.forEach((path, e) => {
       for (let i = 0; i < DOTS_PER_MAIN; i++) {
         o.position.copy(path.getPointAt((t * 0.13 + i / DOTS_PER_MAIN + e * 0.13) % 1))
         o.updateMatrix()
@@ -396,7 +396,7 @@ function Mains({ pal }: { pal: Palette }) {
   })
   return (
     <>
-      {SEGMENTS.map((s, i) => {
+      {segments.map((s, i) => {
         const alongX = Math.abs(s.v2.x - s.v1.x) > 0.01
         const len = s.v1.distanceTo(s.v2) + 0.1
         return (
@@ -406,7 +406,7 @@ function Mains({ pal }: { pal: Palette }) {
           </mesh>
         )
       })}
-      <instancedMesh ref={flow} args={[undefined, undefined, PATHS.length * DOTS_PER_MAIN]}>
+      <instancedMesh key={paths.length} ref={flow} args={[undefined, undefined, Math.max(1, paths.length * DOTS_PER_MAIN)]}>
         <sphereGeometry args={[0.06, 10, 10]} />
         <meshBasicMaterial color={pal.dot} />
       </instancedMesh>
@@ -504,7 +504,8 @@ function DmaMarker({ d, hovered, onHover, pal }: { d: Dma; hovered: boolean; onH
 type Tags = RefObject<(HTMLDivElement | null)[]>
 const NAV_CLEARANCE = 84 // px: navbar bottom edge plus a small gap
 
-function World({ hovered, onHover, tags, pal, dark }: { hovered: string | null; onHover: (id: string | null) => void; tags: Tags; pal: Palette; dark: boolean }) {
+function World({ dmas, hovered, onHover, tags, pal, dark }: { dmas: Dma[]; hovered: string | null; onHover: (id: string | null) => void; tags: Tags; pal: Palette; dark: boolean }) {
+  const paths = useMemo(() => mainPaths(dmas), [dmas])
   const group = useRef<THREE.Group>(null)
   const v = useMemo(() => new THREE.Vector3(), [])
   const width = useThree((s) => s.size.width)
@@ -525,7 +526,7 @@ function World({ hovered, onHover, tags, pal, dark }: { hovered: string | null; 
     group.current.rotation.x += (targetX - group.current.rotation.x) * k
 
     // pin each HTML tag above its DMA beacon: project the beacon top to screen pixels
-    DMAS.forEach((d, i) => {
+    dmas.forEach((d, i) => {
       const el = tags.current[i]
       if (!el) return
       group.current!.localToWorld(v.set(d.pos.x, d.beam + 0.32, d.pos.z)).project(camera)
@@ -544,8 +545,8 @@ function World({ hovered, onHover, tags, pal, dark }: { hovered: string | null; 
         <City pal={pal} dark={dark} />
         <Landmarks pal={pal} />
         <Traffic pal={pal} />
-        <Mains pal={pal} />
-        {DMAS.map((d) => (
+        <Mains pal={pal} paths={paths} />
+        {dmas.map((d) => (
           <DmaMarker key={d.id} d={d} hovered={hovered === d.id} onHover={onHover} pal={pal} />
         ))}
       </group>
@@ -553,8 +554,9 @@ function World({ hovered, onHover, tags, pal, dark }: { hovered: string | null; 
   )
 }
 
-export default function HeroScene({ dark }: { dark: boolean }) {
+export default function HeroScene({ dark, dmas: input }: { dark: boolean; dmas: HeroDma[] | null }) {
   const pal = dark ? PALETTES.dark : PALETTES.light
+  const dmas = useMemo(() => (input ?? []).map(place), [input])
   const [hovered, setHovered] = useState<string | null>(null)
   const tags = useRef<(HTMLDivElement | null)[]>([])
   // stop rendering frames while the hero is scrolled out of view
@@ -574,18 +576,18 @@ export default function HeroScene({ dark }: { dark: boolean }) {
         gl={{ antialias: true, alpha: true }}
         onCreated={({ camera }) => camera.lookAt(0, 0, 0)}
         style={{ cursor: hovered ? 'pointer' : 'auto' }}
-        aria-label="3D model of a Dhaka neighbourhood with eight district metering areas joined by water mains; two are flagged as suspected loss"
+        aria-label={`3D model of a Dhaka neighbourhood with ${dmas.length} district metering areas joined by water mains; ${dmas.filter((d) => d.risk > 0).length} show night flow well above their own baseline`}
         role="img"
       >
         <fog attach="fog" args={[pal.fog, 13, 29]} />
         <hemisphereLight args={['#ffffff', pal.ground, pal.ambient]} />
         <directionalLight position={[6, 10, 4]} intensity={pal.sun} color={pal.sunColor} />
-        <World hovered={hovered} onHover={setHovered} tags={tags} pal={pal} dark={dark} />
+        <World dmas={dmas} hovered={hovered} onHover={setHovered} tags={tags} pal={pal} dark={dark} />
       </Canvas>
 
       {/* DMA tags are plain DOM, positioned every frame by World */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        {DMAS.map((d, i) => {
+        {dmas.map((d, i) => {
           const isHovered = hovered === d.id
           return (
             <div

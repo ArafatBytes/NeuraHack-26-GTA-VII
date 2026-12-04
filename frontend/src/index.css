@@ -56,6 +56,10 @@
   --on-brand: #ffffff;
   --grain: 0.03;
   --dot: rgb(11 31 51 / 0.13);
+  /* provenance (validated: dataviz reference slots 1-3, all-pairs pass on #ffffff) */
+  --prov-starter: #257de0;
+  --prov-generated: #f47230;
+  --prov-other: #00b894;
 }
 
 [data-theme="dark"] {
@@ -79,6 +83,10 @@
   --on-brand: #03121f;
   --grain: 0.06;
   --dot: rgb(234 244 251 / 0.1);
+  /* provenance, dark steps (validated all-pairs on #0a1826) */
+  --prov-starter: #338ced;
+  --prov-generated: #e76624;
+  --prov-other: #00a888;
 }
 
 html {

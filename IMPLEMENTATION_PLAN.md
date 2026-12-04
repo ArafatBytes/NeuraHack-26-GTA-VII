@@ -424,6 +424,6 @@ extra chart polish.
 
 | Item | Needed by | Without it |
 |---|---|---|
-| Supabase URL + service-role key | **Received and verified 2026-12-04** (REST reachable, no tables yet). Still needed in Phase 1: run `supabase/schema.sql` once in the SQL editor | Runs memory-only with a banner |
+| Supabase URL + service-role key | **Received and verified 2026-12-04.** Schema: run the latest `supabase/schema.sql` in the SQL editor (it grants `service_role` explicitly) | Runs memory-only with a banner |
 | OpenRouter API keys | **Received and verified 2026-12-04**: two free-tier keys (`omarhoque_openrouter_api`, `salamapi_openrouter`). A ≥ $10 lifetime top-up on either would lift its cap to 1000 req/day | Template explanations only |
 | Contabo VPS IP + SSH key | Phase 9 | Local demo only |

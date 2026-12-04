@@ -1,5 +1,10 @@
 # Phase 0 walkthrough — foundation and landing page
 
+> **Superseded in part by Phase 1.** Since Phase 1 every figure on the landing page is live from
+> the API, the queue-item card became a live evidence card without a confidence label, and the
+> API reports `phase: 1`. Use `PHASE_1_WALKTHROUGH.md` section 0 for the landing page; the theme,
+> layout and phone checks here still apply.
+
 What was built: the project skeleton, the one-command Docker launch, a health endpoint, and
 the landing page. Follow the steps in order and tick each expected result. About 12 minutes.
 
