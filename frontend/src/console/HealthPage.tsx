@@ -147,7 +147,7 @@ function Services({ h, q, qErr }: { h: HealthFull; q: QueueMeta | null; qErr: st
   const feedOk = !gisText || !/degrad|stale|offline/i.test(gisText)
   const dbState = h.db.status === 'connected' && h.db.pending_sync ? 'degraded' : h.db.status
   return (
-    <section id="services" aria-labelledby="services-h" className="scroll-mt-24">
+    <section id="services" aria-labelledby="services-h" className="scroll-mt-[calc(var(--header-h)_+_1.75rem)]">
       <h2 id="services-h" className="sr-only">
         Service state
       </h2>

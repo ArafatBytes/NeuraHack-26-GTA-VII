@@ -248,30 +248,34 @@ export default function Console({ path }: { path: string }) {
         <div className="dots pointer-events-none absolute inset-x-0 top-0 h-[560px]" aria-hidden="true" />
 
         <header className="sticky top-0 z-40 px-3 pt-3 md:px-6">
+          <div className="header-veil" aria-hidden="true" />
           <div className="glass mx-auto flex h-14 max-w-[1480px] items-center gap-2 rounded-2xl pr-2 pl-3.5 lg:gap-4">
             <Wordmark to="/" />
-            <nav aria-label="Console pages" className="hidden min-w-0 items-center lg:flex">
-              {PAGES.map((p) => {
-                const active = p === current
-                return (
-                  <Link key={p.to} to={p.to} aria-current={active ? 'page' : undefined} title={p.hint} className={`relative flex h-9 shrink-0 items-center gap-2 rounded-lg px-2.5 text-[14px] font-semibold transition-colors duration-200 xl:px-3 ${active ? 'text-accent' : 'text-ink/65 hover:text-ink'}`}>
-                    {active && <motion.span layoutId="console-nav" className="absolute inset-0 rounded-lg bg-accent/10" transition={{ duration: 0.35, ease: EASE }} />}
-                    <p.icon className="relative hidden size-4 xl:block" />
-                    <span className="relative">{p.short}</span>
-                  </Link>
-                )
-              })}
-            </nav>
             <div className="ml-auto flex shrink-0 items-center gap-2">
               <button type="button" onClick={() => setPalette(true)} aria-label="Search pages and DMAs" aria-keyshortcuts="Control+K Meta+K" className="flex h-10 items-center gap-2 rounded-xl border border-ink/10 px-3 text-[13px] font-medium text-ink/65 transition-colors duration-200 hover:border-ink/25 hover:text-ink">
                 <Search className="size-4" />
-                <span className="hidden 2xl:inline">Search</span>
+                <span className="hidden md:inline">Search</span>
                 <kbd className="kbd hidden md:inline-grid">{mac ? '⌘K' : 'Ctrl K'}</kbd>
               </button>
               <StatusMenu health={health} down={down} />
               <ThemeButton theme={theme} toggle={toggle} />
             </div>
           </div>
+          {/* the pages get a bar of their own, so search and status always have room; phones use the tab bar at the bottom */}
+          <nav aria-label="Console pages" className="glass scroll-thin mx-auto mt-2 hidden h-12 max-w-[1480px] items-center gap-1 overflow-x-auto rounded-2xl px-1.5 lg:flex">
+            {PAGES.map((p) => {
+              const active = p === current
+              return (
+                <Link key={p.to} to={p.to} aria-current={active ? 'page' : undefined} title={p.hint} className={`relative flex h-9 shrink-0 items-center gap-2 rounded-xl px-3 text-[14px] font-semibold transition-colors duration-200 ${active ? 'text-accent' : 'text-ink/65 hover:text-ink'}`}>
+                  {active && <motion.span layoutId="console-nav" className="absolute inset-0 rounded-xl bg-accent/10" transition={{ duration: 0.35, ease: EASE }} />}
+                  <p.icon className="relative size-4" />
+                  <span className="relative xl:hidden">{p.short}</span>
+                  <span className="relative hidden xl:inline">{p.label}</span>
+                </Link>
+              )
+            })}
+            {current && <span className="ml-auto hidden shrink-0 pr-3 pl-4 text-[13px] text-ink/55 xl:inline">{current.hint}</span>}
+          </nav>
         </header>
 
         <main id="main" className="relative mx-auto max-w-[1480px] px-4 pb-32 md:px-8 lg:pb-16">

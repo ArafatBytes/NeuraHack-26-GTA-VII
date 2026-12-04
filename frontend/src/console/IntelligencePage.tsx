@@ -703,7 +703,7 @@ function SectionNav({ ready }: { ready: boolean }) {
     return () => io.disconnect()
   }, [ready])
   return (
-    <nav aria-label="Sections on this page" className="sticky top-[4.75rem] z-30 mb-6">
+    <nav aria-label="Sections on this page" className="sticky top-[calc(var(--header-h)_+_0.5rem)] z-30 mb-6">
       <div className="glass flex overflow-x-auto rounded-2xl p-1">
         {SECTIONS.map((s) => (
           <button
@@ -769,7 +769,7 @@ export default function IntelligencePage({ health }: { health: Health | null }) 
       <SectionNav ready={!!data} />
 
       <div className="space-y-6">
-        <div id="roles" className="scroll-mt-36">
+        <div id="roles" className="scroll-mt-[calc(var(--header-h)_+_4.75rem)]">
           {data ? (
             <RoleCards roles={roles} />
           ) : error ? (
@@ -785,7 +785,7 @@ export default function IntelligencePage({ health }: { health: Health | null }) 
           )}
         </div>
 
-        <div id="dmas" className="scroll-mt-36">
+        <div id="dmas" className="scroll-mt-[calc(var(--header-h)_+_4.75rem)]">
           {data ? (
             <Matrix roles={roles} dmaIds={dmaIds} selected={selected} onSelect={(id) => pick(id, true)} />
           ) : (
@@ -797,7 +797,7 @@ export default function IntelligencePage({ health }: { health: Health | null }) 
           )}
         </div>
 
-        <div id="detail" className="scroll-mt-36">
+        <div id="detail" className="scroll-mt-[calc(var(--header-h)_+_4.75rem)]">
           {data && selected ? (
             <DmaDetail roles={roles} dmaIds={dmaIds} selected={selected} onSelect={(id) => pick(id, false)} />
           ) : (
@@ -805,11 +805,11 @@ export default function IntelligencePage({ health }: { health: Health | null }) 
           )}
         </div>
 
-        <div id="reports" className="scroll-mt-36">
+        <div id="reports" className="scroll-mt-[calc(var(--header-h)_+_4.75rem)]">
           {data ? <ReportsPanel r={data.roles.reports} /> : <Skeleton className="h-64" />}
         </div>
 
-        <div id="validation" className="scroll-mt-36">
+        <div id="validation" className="scroll-mt-[calc(var(--header-h)_+_4.75rem)]">
           <ValidationPanel v={validation} error={validationError} />
         </div>
       </div>

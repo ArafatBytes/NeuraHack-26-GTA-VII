@@ -144,7 +144,7 @@ const STYLE = `
 .docs-md{font-size:15px;line-height:1.72;color:color-mix(in srgb,var(--color-ink) 86%,transparent);overflow-wrap:anywhere}
 .docs-md>:first-child{margin-top:0}
 .docs-md :is(h2,h3,h4,h5){scroll-margin-top:9.5rem}
-@media(min-width:1024px){.docs-md :is(h2,h3,h4,h5){scroll-margin-top:7rem}}
+@media(min-width:1024px){.docs-md :is(h2,h3,h4,h5){scroll-margin-top:calc(var(--header-h) + 2.75rem)}}
 .docs-md>:is(p,ul,ol,blockquote,h2,h3,h4,h5){max-width:72ch}
 .docs-md h2{font-family:var(--font-display);font-size:clamp(1.8rem,3vw,2.4rem);line-height:1.08;font-weight:700;letter-spacing:-.035em;color:var(--color-ink);margin:0 0 .6em}
 .docs-md h3{font-family:var(--font-display);font-size:1.45rem;font-weight:650;letter-spacing:-.02em;color:var(--color-ink);margin:2.1em 0 .6em;padding-top:1.1em;border-top:1px solid color-mix(in srgb,var(--color-ink) 10%,transparent)}
@@ -347,7 +347,7 @@ export default function DocsPage() {
 
       <ArchitectureDiagram onOpen={(id) => open(id)} />
 
-      <div id="documents" className="mt-6 grid scroll-mt-24 gap-5 lg:grid-cols-[250px_minmax(0,1fr)] xl:grid-cols-[250px_minmax(0,1fr)_220px]">
+      <div id="documents" className="mt-6 grid scroll-mt-[calc(var(--header-h)_+_1.75rem)] gap-5 lg:grid-cols-[250px_minmax(0,1fr)] xl:grid-cols-[250px_minmax(0,1fr)_220px]">
         {/* phones and tablets: one select that stays under the bar */}
         <div className="glass sticky top-[4.75rem] z-30 -mx-1 rounded-2xl p-2 lg:hidden">
           <label className="flex items-center gap-3">
@@ -366,7 +366,7 @@ export default function DocsPage() {
         </div>
 
         {/* wide screens: a list that stays in view while reading */}
-        <nav aria-label="Documents" className="card scroll-thin hidden rounded-3xl p-2 lg:sticky lg:top-24 lg:block lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto">
+        <nav aria-label="Documents" className="card scroll-thin hidden rounded-3xl p-2 lg:sticky lg:top-[calc(var(--header-h)_+_1.75rem)] lg:block lg:max-h-[calc(100dvh_-_var(--header-h)_-_2.75rem)] lg:self-start lg:overflow-y-auto">
           {DOCS.map((d) => {
             const on = d.id === doc.id
             return (
@@ -384,7 +384,7 @@ export default function DocsPage() {
           })}
         </nav>
 
-        <article ref={reader} className="card min-w-0 scroll-mt-44 rounded-3xl p-5 md:p-8 lg:scroll-mt-24" aria-label={doc.label} style={tone(doc.tone)}>
+        <article ref={reader} className="card min-w-0 scroll-mt-44 rounded-3xl p-5 md:p-8 lg:scroll-mt-[calc(var(--header-h)_+_1.75rem)]" aria-label={doc.label} style={tone(doc.tone)}>
           <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-ink/10 pb-5">
             <div className="flex min-w-0 items-center gap-3">
               <span className="chip-icon size-10 shrink-0">
@@ -444,7 +444,7 @@ export default function DocsPage() {
         </article>
 
         {/* very wide screens: contents beside the text */}
-        <aside aria-label="Contents of this document" className="hidden xl:sticky xl:top-24 xl:block xl:max-h-[calc(100dvh-7rem)] xl:self-start xl:overflow-y-auto">
+        <aside aria-label="Contents of this document" className="hidden xl:sticky xl:top-[calc(var(--header-h)_+_1.75rem)] xl:block xl:max-h-[calc(100dvh_-_var(--header-h)_-_2.75rem)] xl:self-start xl:overflow-y-auto">
           {heads.length > 1 && (
             <>
               <p className="label mb-2 pl-4">On this page</p>

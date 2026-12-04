@@ -172,6 +172,7 @@ Last updated: 2026-12-04 · Phases 0–8 on `main` (183 tests); post-merge revie
 | 2026-12-04 | Model selection by a fixed rule on shifted_A; shifted_B only reported | An honest out-of-distribution number |
 | 2026-12-04 | `vote_eq:top3` over the single best member (ExtraTrees) | Highest selection score (0.716); members disagree on hard rows, which feeds confidence |
 | 2026-12-04 | The platform recommends, never dispatches; crews are suggestions with reasons | Brief's human-in-the-loop requirement |
+| 2026-12-04 | Console page names in their own bar under the top bar (from 1024 px); header height kept in one CSS variable, `--header-h` | The top bar ran out of room for search and the status button; every sticky offset now follows the header |
 | 2026-12-04 | Console redesign on shared components, homepage left as it is apart from links into the console | Team asked for a console that matches the homepage and reads plainly |
 | 2026-12-04 | Next-step labels and report caveats use a colon, the brief's plain-text card keeps " - " | No dash as punctuation in operator text; the card format follows the brief |
 

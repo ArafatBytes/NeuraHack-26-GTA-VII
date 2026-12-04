@@ -892,7 +892,7 @@ export default function CommandCenter({ health }: { health: Health | null }) {
               <QueueMap items={items} dmas={dmas} selected={item?.dma_id ?? null} onSelect={pick} className="h-[300px] sm:h-[380px]" />
             </Suspense>
             {item && (
-              <div ref={drawer} className="scroll-mt-24">
+              <div ref={drawer} className="scroll-mt-[calc(var(--header-h)_+_1.75rem)]">
                 <Drawer item={item} queue={queue} tab={tab} setTab={(t) => setTabParam(t === 'ranking' ? null : t)} onBack={() => document.getElementById('queue')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
               </div>
             )}
@@ -900,7 +900,7 @@ export default function CommandCenter({ health }: { health: Health | null }) {
         ) : (
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,26.5rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,29rem)_minmax(0,1fr)]">
             {/* phones: the list first, then its evidence, then the map; a tap anywhere scrolls to the evidence */}
-            <div id="queue" className="order-1 scroll-mt-24 lg:sticky lg:top-20 lg:order-none lg:row-span-2 lg:-m-1.5 lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:p-1.5">
+            <div id="queue" className="order-1 scroll-mt-[calc(var(--header-h)_+_1.75rem)] lg:sticky lg:top-[calc(var(--header-h)_+_0.75rem)] lg:order-none lg:row-span-2 lg:-m-1.5 lg:max-h-[calc(100dvh_-_var(--header-h)_-_2.25rem)] lg:overflow-y-auto lg:p-1.5">
               {/* the padding (cancelled by the negative margin) leaves room for the focus outline inside the scroller */}
               <div className="mb-4">
                 <div className="flex items-center justify-between gap-3">
@@ -931,7 +931,7 @@ export default function CommandCenter({ health }: { health: Health | null }) {
               </Suspense>
             </div>
             {item && (
-              <div ref={drawer} className="order-2 scroll-mt-24 lg:order-none">
+              <div ref={drawer} className="order-2 scroll-mt-[calc(var(--header-h)_+_1.75rem)] lg:order-none">
                 <Drawer item={item} queue={queue} tab={tab} setTab={(t) => setTabParam(t === 'ranking' ? null : t)} onBack={() => document.getElementById('queue')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
               </div>
             )}

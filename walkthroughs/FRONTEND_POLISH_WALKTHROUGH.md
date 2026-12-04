@@ -1,8 +1,9 @@
 # Frontend polish walkthrough: console redesign
 
 What changed:
-- **One console shell.** Floating navbar in the homepage style with page names, a single status
-  button, page and DMA search on `Ctrl K`, and a labelled tab bar at the bottom on phones.
+- **One console shell.** A floating top bar in the homepage style (logo, search, a single status
+  button, theme), the page names in a separate bar below it, page and DMA search on `Ctrl K`, and a
+  labelled tab bar at the bottom on phones.
 - **Every console page rebuilt on shared components** (`frontend/src/console/ui.tsx`): the same
   page header, panels, buttons, badges, empty states, loading skeletons and toasts everywhere.
 - **Plain wording.** Page titles name the page, buttons say what they do, no dashes as
@@ -27,7 +28,7 @@ Open `/app/command`.
 
 | Do | Expect | |
 |---|---|---|
-| Look at the top bar | Floating rounded bar: logo, seven page names, search button, status button, theme button | ☐ |
+| Look at the top of the page | Two floating rounded bars. Top: logo, search button, status button, theme button. Below it: the seven pages with icons (full names from 1280 px, short names below), and on the right what the current page is for. Both stay in view when you scroll, and panels, the queue column and section bars stop just below them | ☐ |
 | Click each page name | The highlight slides to it, the page fades in, the browser tab title changes | ☐ |
 | Press `Ctrl K`, type `mdp-007`, press Enter | The Command center opens with DMA-MDP-007 selected and `?dma=DMA-MDP-007` in the address | ☐ |
 | Click the status button | It reads "Live" with the platform time. The menu lists platform clock, API, database and ranking, with a link to the Health page | ☐ |

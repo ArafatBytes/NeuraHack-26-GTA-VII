@@ -38,7 +38,7 @@ export function PageHeader({ label, title, accent, children, actions, meta }: { 
 /** A titled card: icon chip, heading, one line of context, optional controls on the right. */
 export function Panel({ icon: Icon, tone: t = 'accent', title, sub, right, children, className = '', id }: { icon?: LucideIcon; tone?: string; title: ReactNode; sub?: ReactNode; right?: ReactNode; children?: ReactNode; className?: string; id?: string }) {
   return (
-    <section id={id} className={`card scroll-mt-24 rounded-3xl p-5 md:p-7 ${className}`} style={tone(t)}>
+    <section id={id} className={`card scroll-mt-[calc(var(--header-h)_+_1.75rem)] rounded-3xl p-5 md:p-7 ${className}`} style={tone(t)}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 items-start gap-3.5">
           {Icon && (
