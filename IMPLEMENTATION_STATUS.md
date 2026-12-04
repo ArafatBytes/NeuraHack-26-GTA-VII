@@ -3,7 +3,7 @@
 Live tracker for `IMPLEMENTATION_PLAN.md`. Updated at the end of every phase, in the same
 commit as the code. **To resume work: read "Resume here" first.**
 
-Last updated: 2026-12-04 · Phase 3 done (fusion, ranking, crews, Command Center, pattern_v2)
+Last updated: 2026-12-04 · Phases 4–8 integrated on `feature/phases-3-8` (182 tests), awaiting approval to merge
 
 ---
 
@@ -12,13 +12,14 @@ Last updated: 2026-12-04 · Phase 3 done (fusion, ranking, crews, Command Center
 - **Current state:** Phases 0–3 are on `main` (113 tests). The temporal role runs `pattern_v2`,
   the tournament winner (a calibrated three-model vote with conformal sets). `/api/queue` serves the
   ranked, explained queue with a crew plan; the Command Center is the console's first page.
-- **In progress on `feature/phases-3-8`:** Phases 4–8 (cases and audit, scenario replay A–E,
-  EN/BN explanations, observability with Prometheus/Grafana, k6 load test, docs). These are built
-  and checked but not yet integrated or merged.
-- **Next action:** integrate Phases 4–8 on the feature branch, run the full suite and the load
-  test, write their walkthroughs, then merge after approval.
-- **Open from review:** PER-10 (duplicate rejection rows after a partially failed DB insert)
-  needs a unique index; it ships with the Phase 4 schema change.
+- **On `feature/phases-3-8` (pushed, not yet on `main`):** Phases 4–8 are integrated and verified:
+  cases and audit, scenario replay A–E and B+C, grounded EN/BN briefs, Health page with chaos
+  toggles, Prometheus metrics, k6 load test, docs and the Docs page. API v0.5.0, 182 tests, all
+  console pages checked at 1440 and 390 in both themes with no console errors.
+- **Next action:** team re-runs `supabase/schema.sql` (adds `cases`, `case_audit`, the PER-10
+  index); approve and merge `feature/phases-3-8` into `main`; Phase 9 (VPS deploy, rehearsal).
+- **Open from review:** PER-10's unique index is in `supabase/schema.sql`; it takes effect when the
+  script is re-run.
 
 ## Phase board
 
@@ -28,11 +29,11 @@ Last updated: 2026-12-04 · Phase 3 done (fusion, ranking, crews, Command Center
 | 1 | Ingest, validation, rejections, history extension, Supabase, Ingest Monitor | **Done** | `walkthroughs/PHASE_1_WALKTHROUGH.md` |
 | 2 | Intelligence roles 1–4 + Intelligence page | **Done** (pattern_v2 landed with Phase 3) | `walkthroughs/PHASE_2_WALKTHROUGH.md` |
 | 3 | Fusion, ranking, crew optimizer, Command Center | **Done** | `walkthroughs/PHASE_3_WALKTHROUGH.md` |
-| 4 | Case workflow, audit, export | Built on `feature/phases-3-8`, integrating | — |
-| 5 | Scenario replay A–E, B+C, degraded mode | Built on `feature/phases-3-8`, integrating | — |
-| 6 | Grounded explanations EN/BN via OpenRouter | Built on `feature/phases-3-8`, integrating | — |
-| 7 | Chaos panel, observability, Prometheus/Grafana | Built on `feature/phases-3-8`, integrating | — |
-| 8 | Load test, CI, docs, validation page | Built on `feature/phases-3-8`, integrating | — |
+| 4 | Case workflow, audit, export | **Done** on `feature/phases-3-8` | `walkthroughs/PHASE_4_WALKTHROUGH.md` |
+| 5 | Scenario replay A–E, B+C, degraded mode | **Done** on `feature/phases-3-8` | `walkthroughs/PHASE_5_WALKTHROUGH.md` |
+| 6 | Grounded explanations EN/BN via OpenRouter | **Done** on `feature/phases-3-8` | `walkthroughs/PHASE_6_WALKTHROUGH.md` |
+| 7 | Chaos panel, observability, Prometheus/Grafana | **Done** on `feature/phases-3-8` | `walkthroughs/PHASE_7_WALKTHROUGH.md` |
+| 8 | Load test, docs, validation page (no CI workflow yet) | **Done** on `feature/phases-3-8` | `walkthroughs/PHASE_8_WALKTHROUGH.md` |
 | 9 | Contabo VPS deploy, demo rehearsal | Not started | — |
 
 ## What exists now
@@ -40,7 +41,7 @@ Last updated: 2026-12-04 · Phase 3 done (fusion, ranking, crews, Command Center
 | Area | Detail |
 |---|---|
 | Run command | `docker compose up --build` → http://localhost:8080 (landing) and http://localhost:8080/app/ingest (console) |
-| Services | `web` (nginx: serves the SPA, proxies `/api`) · `api` (FastAPI, single process, v0.4.0, phase 3) |
+| Services | `web` (nginx: serves the SPA, proxies `/api`) · `api` (FastAPI, single process, v0.5.0 on the feature branch, v0.4.0 on `main`) |
 | Ingest | `backend/app/ingest.py`: coercions driven by the organizers' schema field types, JSON Schema 2020-12 validation against `Data_Pack/schemas`, DMA reference checks, rejection codes, warnings, PII-redacted previews, ground truth split off. Documented in `docs/INGEST.md` |
 | State | `backend/app/store.py`: in-memory working copy; Supabase system of record with write-through, load on boot, reset via `probaho_reset()`, bulk sync after the schema appears or after an outage; background DB check every 30 s; platform clock |
 | Database | `supabase/schema.sql`: 12 tables, foreign keys, check constraints mirroring the schemas, RLS on with no policies (anon sees nothing), explicit `service_role` grants, `probaho_reset()` callable by `service_role` only |
@@ -60,6 +61,24 @@ Last updated: 2026-12-04 · Phase 3 done (fusion, ranking, crews, Command Center
 | Pattern model | `pattern_v2` (`backend/app/ensemble.py`, `features_extra.py`): equal-weight vote of ExtraTrees, XGBoost and a spline logistic regression over 13 base + 13 causal context features, temperature 0.8712, class-conditional split-conformal 90% sets, member disagreement in the confidence. `anomaly_v2`: IsolationForest, LOF, MCD, robust z, CUSUM as rank percentiles. Tournament: `backend/train/t_*.py`, results in `backend/train/LEADERBOARD.md` |
 | Theme / type | Light by default with a dark toggle; Bricolage Grotesque, Plus Jakarta Sans, JetBrains Mono, Instrument Serif italic, Anek Bangla, self-hosted. Chart provenance colours validated with the dataviz palette validator in both themes |
 | Config | `.env.example` lists every variable; `.env` is git-ignored; nothing secret in the repo |
+
+## Verified in Phases 4–8 (feature branch)
+
+- Integrated API: routers for cases, scenarios, explain and observability mounted; cases load on
+  start, reset with the store and flush after an outage. 182 tests pass in the rebuilt image.
+- Scenarios on the real queue with pattern_v2: B → DHN-003 #4, 0.41, F2 + F11, no crew;
+  C → GUL-014 0.37 and MDP-007 0.37, both frozen and review-required, no crew, ingest degraded;
+  B+C = C+B; A → JTR-002 data artifact (F3), meter/billing review; D → MDP-007 demand plus loss,
+  no crew before the 08:00 BST day shift (stated in the plan); E → GUL-014 #1 → #3 with F10.
+- Chaos: temporal down → fallback (all review, 0.30); hydraulic down → F8, confidence ≤ 0.60.
+- k6, 50 virtual users, 90 s, through nginx: 22,545 requests, 0.00% errors, p50 52.7 ms,
+  p95 124.7 ms, p99 159 ms; `/api/queue` p95 106 ms. Every threshold passes.
+- Browser: all 8 pages at 1440×900 light and 390×844 dark, no console errors, page width equals
+  the viewport; the header fits 7 pages at 1440.
+- Real Supabase: API connected; `cases` tables missing until `schema.sql` is re-run, and cases
+  then run in memory with a logged `cases.load_failed`.
+- Opus checkers reviewed each track (cases, scenarios, explain, observe, docs) after its sonnet
+  builder; their fixes are in.
 
 ## Verified in Phase 3
 
@@ -129,14 +148,15 @@ Last updated: 2026-12-04 · Phase 3 done (fusion, ranking, crews, Command Center
 ## Open items for the team
 
 1. **Re-run the latest `supabase/schema.sql`** in the Supabase SQL editor (safe to run again).
-   It adds the `service_role` grants and a `seq` column. Within 30 s the API notices and syncs
+   It adds the `cases` and `case_audit` tables and the PER-10 unique index. Within 30 s the API notices and syncs
    everything; or press Reconnect on `/app/ingest`.
 2. Contabo VPS IP + SSH key (Phase 9).
 3. Optional: a one-time $10 OpenRouter top-up raises one key's free-model cap to 1000 requests/day.
 
 ## Known limitations right now
 
-- No cases, scenario replay or explanations on `main` yet (Phases 4–6 are on the feature branch).
+- Scenario state (sensors, global ingest status, work-order audit) is memory only: replay C and E again after an API restart.
+- Free OpenRouter models are often rate-limited or slow; with the 12 s limit a cold click usually shows the template brief. For the demo set `PROBAHO_LLM_TIMEOUT_S=90` and pre-generate the briefs.
 - Reports are tied to DMAs only by `dma_id_hint`; landmark matching and similarity dedup come
   with the citizen-report role (Phase 2). The landing card says "after explicit duplicates".
 - The mutating endpoints (reset, upload, samples) are unauthenticated: fine for a local demo,
