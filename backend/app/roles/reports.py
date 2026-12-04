@@ -283,7 +283,7 @@ def _dedup_check(reps: list[dict], inferred: dict[str, str]) -> dict:
 
 def _review_caveats(review: list[dict]) -> list[str]:
     groups = Counter((r["geo"]["place"], tuple(r["geo"]["candidates"])) for r in review)
-    return [f"{n} report{'s' if n > 1 else ''} could not be placed ('{place}' matches {' and '.join(c)}) — needs review"
+    return [f"{n} report{'s' if n > 1 else ''} could not be placed ('{place}' matches {' and '.join(c)}): needs review"
             for (place, c), n in groups.items()]
 
 
@@ -354,21 +354,21 @@ def _envelope(dma_id: str, mine: list[dict], review: list[dict], feed_active: bo
     if marked:
         caveats.append(f"{marked} marked by the source as duplicate{'s' if marked > 1 else ''} of earlier reports; counted 0")
     for r in (r for r in win if r["category"] == "ambiguous"):
-        caveats.append(f"{r['report_id']} is ambiguous ({' or '.join(LABEL[s] for s in r['_sig'])}) — counted at half weight")
+        caveats.append(f"{r['report_id']} is ambiguous ({' or '.join(LABEL[s] for s in r['_sig'])}), counted at half weight")
     mism = [r for r in win if r["language_mismatch"]]
     if mism:
         caveats.append("Language label disagrees with the text for " + ", ".join(
             f"{r['report_id']} (labelled {r['language_supplied']}, reads as {r['language_detected']})" for r in mism))
-    caveats.append("Citizen reports are suspicion, not measurement — needs verification against flow and pressure data.")
+    caveats.append("Citizen reports are suspicion, not measurement: needs verification against flow and pressure data.")
 
     finding = "report_cluster" if raw > 1 else "single_report"
     if raw > 1:
         places = " / ".join(dict.fromkeys(c["place"] for c in clusters))
         issues = " / ".join(LABEL[c] for c, _ in Counter(r["category"] for r in win).most_common())
         summary = (f"{raw} citizen reports in the last {WINDOW_H:.0f} h at {places} ({issues}); "
-                   f"about {eff:.1f} effective independent reports after copies and duplicates — unusual pattern, needs verification.")
+                   f"about {eff:.1f} effective independent reports after copies and duplicates: unusual pattern, needs verification.")
     else:
-        summary = f"1 citizen report in the last {WINDOW_H:.0f} h: {LABEL[top['category']]} at {top['place']} via {win[0]['channel']} — needs verification."
+        summary = f"1 citizen report in the last {WINDOW_H:.0f} h: {LABEL[top['category']]} at {top['place']} via {win[0]['channel']}: needs verification."
     return envelope(dma_id, score=1 - math.exp(-eff / SCORE_SCALE), confidence=confidence, finding=finding,
                     summary=summary, evidence=ev, caveats=caveats, details=details)
 

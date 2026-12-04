@@ -70,7 +70,7 @@ Findings the roles emit (fusion maps them to hypotheses):
     {"key": "report_driven_unverified", "label": "Reports only, unverified", "weight": 0.03},
     {"key": "normal", "label": "Nothing unusual", "weight": 0.02}
   ],
-  "next_step": {"key": "acoustic_survey", "label": "Acoustic crew — verify before excavation", "crew_type": "acoustic_survey", "why": "..."},
+  "next_step": {"key": "acoustic_survey", "label": "Acoustic crew: verify before excavation", "crew_type": "acoustic_survey", "why": "..."},
   "rules_fired": [                                   // the policy trace, in firing order
     {"id": "F1", "name": "CORROBORATED_LOSS", "effect": "confidence +0.10; next step acoustic survey", "detail": "temporal + hydraulic + reports agree"}
   ],
@@ -101,12 +101,12 @@ Next-step catalogue (the only values `next_step.key` may take; the platform neve
 
 | key | label | crew_type |
 |---|---|---|
-| `remote_verify` | Verify remotely first — call reporters, check meter and SCADA history | null |
-| `acoustic_survey` | Acoustic crew — verify before excavation | `acoustic_survey` |
-| `pressure_survey` | Pressure survey — check zone pressure profile | `pressure_survey` |
+| `remote_verify` | Verify remotely first: call reporters, check meter and SCADA history | null |
+| `acoustic_survey` | Acoustic crew: verify before excavation | `acoustic_survey` |
+| `pressure_survey` | Pressure survey: check zone pressure profile | `pressure_survey` |
 | `meter_billing_review` | Meter / billing data review by the NRW analyst | `meter_audit` |
-| `dma_boundary_review` | DMA boundary review — check valves and inter-DMA transfers | null |
-| `monitor` | Monitor — no action now, re-check next cycle | null |
+| `dma_boundary_review` | DMA boundary review: check valves and inter-DMA transfers | null |
+| `monitor` | Monitor: no action now, re-check next cycle | null |
 | `escalate` | Escalate to the zone engineer | null |
 
 ### `CrewPlan`
