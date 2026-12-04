@@ -3,23 +3,19 @@
 Live tracker for `IMPLEMENTATION_PLAN.md`. Updated at the end of every phase, in the same
 commit as the code. **To resume work: read "Resume here" first.**
 
-Last updated: 2026-12-04 · Phases 4–8 integrated on `feature/phases-3-8` (182 tests), awaiting approval to merge
+Last updated: 2026-12-04 · Phases 0–8 on `main` (182 tests); Supabase schema re-run
 
 ---
 
 ## Resume here
 
-- **Current state:** Phases 0–3 are on `main` (113 tests). The temporal role runs `pattern_v2`,
-  the tournament winner (a calibrated three-model vote with conformal sets). `/api/queue` serves the
-  ranked, explained queue with a crew plan; the Command Center is the console's first page.
-- **On `feature/phases-3-8` (pushed, not yet on `main`):** Phases 4–8 are integrated and verified:
-  cases and audit, scenario replay A–E and B+C, grounded EN/BN briefs, Health page with chaos
-  toggles, Prometheus metrics, k6 load test, docs and the Docs page. API v0.5.0, 182 tests, all
-  console pages checked at 1440 and 390 in both themes with no console errors.
-- **Next action:** team re-runs `supabase/schema.sql` (adds `cases`, `case_audit`, the PER-10
-  index); approve and merge `feature/phases-3-8` into `main`; Phase 9 (VPS deploy, rehearsal).
-- **Open from review:** PER-10's unique index is in `supabase/schema.sql`; it takes effect when the
-  script is re-run.
+- **Current state:** Phases 0–8 are on `main` (API v0.5.0, 182 tests): ingest, four roles with
+  the `pattern_v2` ensemble, fusion and ranking, crews, Command Center, cases and audit, scenario
+  replay A–E and B+C, grounded EN/BN briefs, Health page with chaos toggles, Prometheus metrics,
+  k6 load test, docs. The team re-ran `supabase/schema.sql`; the API loads cases from Supabase.
+- **Next action:** Phase 9 (VPS deploy, demo rehearsal of Scenarios B and C); optionally a CI
+  workflow.
+- **Open from review:** none. PER-10's unique index is live since the schema re-run.
 
 ## Phase board
 
@@ -29,11 +25,11 @@ Last updated: 2026-12-04 · Phases 4–8 integrated on `feature/phases-3-8` (182
 | 1 | Ingest, validation, rejections, history extension, Supabase, Ingest Monitor | **Done** | `walkthroughs/PHASE_1_WALKTHROUGH.md` |
 | 2 | Intelligence roles 1–4 + Intelligence page | **Done** (pattern_v2 landed with Phase 3) | `walkthroughs/PHASE_2_WALKTHROUGH.md` |
 | 3 | Fusion, ranking, crew optimizer, Command Center | **Done** | `walkthroughs/PHASE_3_WALKTHROUGH.md` |
-| 4 | Case workflow, audit, export | **Done** on `feature/phases-3-8` | `walkthroughs/PHASE_4_WALKTHROUGH.md` |
-| 5 | Scenario replay A–E, B+C, degraded mode | **Done** on `feature/phases-3-8` | `walkthroughs/PHASE_5_WALKTHROUGH.md` |
-| 6 | Grounded explanations EN/BN via OpenRouter | **Done** on `feature/phases-3-8` | `walkthroughs/PHASE_6_WALKTHROUGH.md` |
-| 7 | Chaos panel, observability, Prometheus/Grafana | **Done** on `feature/phases-3-8` | `walkthroughs/PHASE_7_WALKTHROUGH.md` |
-| 8 | Load test, docs, validation page (no CI workflow yet) | **Done** on `feature/phases-3-8` | `walkthroughs/PHASE_8_WALKTHROUGH.md` |
+| 4 | Case workflow, audit, export | **Done** | `walkthroughs/PHASE_4_WALKTHROUGH.md` |
+| 5 | Scenario replay A–E, B+C, degraded mode | **Done** | `walkthroughs/PHASE_5_WALKTHROUGH.md` |
+| 6 | Grounded explanations EN/BN via OpenRouter | **Done** | `walkthroughs/PHASE_6_WALKTHROUGH.md` |
+| 7 | Chaos panel, observability, Prometheus/Grafana | **Done** | `walkthroughs/PHASE_7_WALKTHROUGH.md` |
+| 8 | Load test, docs, validation page (no CI workflow yet) | **Done** | `walkthroughs/PHASE_8_WALKTHROUGH.md` |
 | 9 | Contabo VPS deploy, demo rehearsal | Not started | — |
 
 ## What exists now
@@ -41,7 +37,7 @@ Last updated: 2026-12-04 · Phases 4–8 integrated on `feature/phases-3-8` (182
 | Area | Detail |
 |---|---|
 | Run command | `docker compose up --build` → http://localhost:8080 (landing) and http://localhost:8080/app/ingest (console) |
-| Services | `web` (nginx: serves the SPA, proxies `/api`) · `api` (FastAPI, single process, v0.5.0 on the feature branch, v0.4.0 on `main`) |
+| Services | `web` (nginx: serves the SPA, proxies `/api`) · `api` (FastAPI, single process, v0.5.0, phase 8) |
 | Ingest | `backend/app/ingest.py`: coercions driven by the organizers' schema field types, JSON Schema 2020-12 validation against `Data_Pack/schemas`, DMA reference checks, rejection codes, warnings, PII-redacted previews, ground truth split off. Documented in `docs/INGEST.md` |
 | State | `backend/app/store.py`: in-memory working copy; Supabase system of record with write-through, load on boot, reset via `probaho_reset()`, bulk sync after the schema appears or after an outage; background DB check every 30 s; platform clock |
 | Database | `supabase/schema.sql`: 12 tables, foreign keys, check constraints mirroring the schemas, RLS on with no policies (anon sees nothing), explicit `service_role` grants, `probaho_reset()` callable by `service_role` only |
@@ -62,7 +58,7 @@ Last updated: 2026-12-04 · Phases 4–8 integrated on `feature/phases-3-8` (182
 | Theme / type | Light by default with a dark toggle; Bricolage Grotesque, Plus Jakarta Sans, JetBrains Mono, Instrument Serif italic, Anek Bangla, self-hosted. Chart provenance colours validated with the dataviz palette validator in both themes |
 | Config | `.env.example` lists every variable; `.env` is git-ignored; nothing secret in the repo |
 
-## Verified in Phases 4–8 (feature branch)
+## Verified in Phases 4–8
 
 - Integrated API: routers for cases, scenarios, explain and observability mounted; cases load on
   start, reset with the store and flush after an outage. 182 tests pass in the rebuilt image.
@@ -75,8 +71,8 @@ Last updated: 2026-12-04 · Phases 4–8 integrated on `feature/phases-3-8` (182
   p95 124.7 ms, p99 159 ms; `/api/queue` p95 106 ms. Every threshold passes.
 - Browser: all 8 pages at 1440×900 light and 390×844 dark, no console errors, page width equals
   the viewport; the header fits 7 pages at 1440.
-- Real Supabase: API connected; `cases` tables missing until `schema.sql` is re-run, and cases
-  then run in memory with a logged `cases.load_failed`.
+- Real Supabase: after the team re-ran `schema.sql`, the API restarts with "schema installed; reads
+  and writes work", loads from Supabase and reads the `cases` tables with no errors.
 - Opus checkers reviewed each track (cases, scenarios, explain, observe, docs) after its sonnet
   builder; their fixes are in.
 
@@ -131,7 +127,7 @@ Last updated: 2026-12-04 · Phases 4–8 integrated on `feature/phases-3-8` (182
 | 2026-12-04 | In-memory working copy + Supabase write-through | Fast ranking path; keeps serving if the venue network drops |
 | 2026-12-04 | Platform replay clock = latest ingested event time | Data is dated 2025; wall-clock staleness would be meaningless |
 | 2026-12-04 | LLM = OpenRouter `google/gemma-4-31b-it:free` with fallbacks, never on the ranking path | Free, multilingual |
-| 2026-12-04 | Commits pushed straight to `main`, sole author, no co-author trailer; Phases 4–8 on `feature/phases-3-8` until approved | Team instruction |
+| 2026-12-04 | Commits pushed to `main` as the sole author, no co-author trailer; larger batches go through a feature branch and are merged after the team approves | Team instruction |
 | 2026-12-04 | **Light theme is the default**, dark is a toggle | Team instruction |
 | 2026-12-04 | **No placeholder data anywhere**: only Data_Pack rows, labelled generated history, or live computations; otherwise "not available" | Team instruction; enforced in Phase 1 by `/api/overview` |
 | 2026-12-04 | Design: vivid, colourful, Bangladesh-contextual; Bricolage Grotesque + Plus Jakarta Sans + JetBrains Mono | Team found the minimal look "blunt" |
@@ -147,8 +143,7 @@ Last updated: 2026-12-04 · Phases 4–8 integrated on `feature/phases-3-8` (182
 
 ## Open items for the team
 
-1. **Re-run the latest `supabase/schema.sql`** in the Supabase SQL editor (safe to run again).
-   It adds the `cases` and `case_audit` tables and the PER-10 unique index. Within 30 s the API notices and syncs
+1. Done: `supabase/schema.sql` re-run (cases tables, PER-10 index). Re-run it after any future schema change; it is safe to run again. Within 30 s the API notices and syncs
    everything; or press Reconnect on `/app/ingest`.
 2. Contabo VPS IP + SSH key (Phase 9).
 3. Optional: a one-time $10 OpenRouter top-up raises one key's free-model cap to 1000 requests/day.
