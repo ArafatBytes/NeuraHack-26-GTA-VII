@@ -3,8 +3,9 @@
 What was built: the project skeleton, the one-command Docker launch, a health endpoint, and
 the landing page. Follow the steps in order and tick each expected result. About 12 minutes.
 
-Revision 2 added: light theme by default with a dark toggle (step 4), new typefaces, and a
-fix for the hero text sliding under the navbar on short windows (step 9). If you tested the
+Revision 3 (current): new typefaces, a 3D Dhaka city in the hero, and redesigned sections with
+charts drawn from the data pack. Revision 2 added the light theme with a dark toggle (step 4)
+and the fix for hero text sliding under the navbar on short windows (step 9). If you tested the
 first version, clear the site data or use a private window so no old theme choice is stored.
 
 **You need:** Docker Desktop running, a terminal in the repository root, a desktop browser
@@ -45,21 +46,25 @@ Open http://localhost:8080
 | Expect | |
 |---|---|
 | The page opens in the **light** theme: cool off-white background, dark navy text, no dark flash while loading | ☐ |
-| Headline "Find the water before it's *lost.*" with "lost." in an italic serif | ☐ |
+| Bold headline "Find the water before it's *lost.*" — "lost." is an italic serif in a blue-to-cyan gradient | ☐ |
 | The small line above the headline ("NSUCEC NEURAHACK 2026 · NRW COMMAND PLATFORM") is fully visible below the navbar, not under it | ☐ |
-| A 3D city model on the right (pale grey buildings) with eight hexagonal DMA plates joined by blue pipes, dark dots flowing along the pipes | ☐ |
-| Two tall columns with pulsing rings: an amber one tagged `DMA-GUL-014 · night flow +18% vs baseline` and a red one tagged `DMA-MDP-007 · night flow 15.0 → 23.4 kL/h` | ☐ |
-| Moving the mouse left/right gently turns the model | ☐ |
-| Hovering any other DMA plate shows a tag with its ID, name and note (for example `DMA-DHN-003` → "billing batch on 30 Nov: artifact, not a leak") | ☐ |
+| On the right, a 3D city: apartment blocks in different pastel colours with small black/blue water tanks on the roofs, a cluster of taller blue glass towers, green trees (a few red ones) | ☐ |
+| Grey streets with small coloured vehicles moving along them (red/green/blue buses, green CNGs, small bright rickshaws) | ☐ |
+| A blue river along the far edge with a tree-lined embankment and small brown boats drifting; one white mosque with a green dome; two water towers on legs; one small round lake | ☐ |
+| Bright blue water mains running along the streets with white dots flowing through them | ☐ |
+| Two tall beacons with pulsing rings and a small fountain of blue droplets: an amber one tagged `DMA-GUL-014 · night flow +18% vs baseline` and a red one tagged `DMA-MDP-007 · night flow 15.0 → 23.4 kL/h` | ☐ |
 | Both tags sit below the navbar, never hidden behind it | ☐ |
-| Top-right pill shows a green dot and "API online", with a moon button beside it | ☐ |
-| Four figures along the bottom: `8`, `4 + 1`, `5`, `BN · EN` | ☐ |
+| Moving the mouse left/right gently turns the city | ☐ |
+| Hovering one of the six smaller blue beacons shows a tag with that DMA's ID, name and a fact (for example `DMA-DHN-003` → "billing batch on 30 Nov: artifact, not a leak"; `DMA-UTT-011` → "38,000 people · 15.1 km of pipe") | ☐ |
+| Top-right pill shows a pulsing green dot and "API online", with a moon button beside it | ☐ |
+| Four coloured figures along the bottom: `8`, `4 + 1`, `5`, `BN · EN` | ☐ |
+| Just below the first screen, a band of large words scrolls sideways: "Build. Fuse. Prioritize. Deploy. Observe." | ☐ |
 
 ## 4. Theme toggle
 
 | Do | Expect | |
 |---|---|---|
-| Click the moon button in the navbar | Whole page turns dark navy with light text; the 3D model switches to dark buildings and glowing cyan pipes; the button now shows a sun | ☐ |
+| Click the moon button in the navbar | Whole page turns dark navy with light text; the 3D city becomes a night scene with lit yellow windows and glowing cyan mains; the button now shows a sun | ☐ |
 | Scroll through all sections in dark | Every card, panel and label is readable; nothing stays light-on-light or dark-on-dark | ☐ |
 | Reload the page (F5) | It opens dark straight away, with no light flash: the choice is remembered | ☐ |
 | Click the sun button | Back to the light theme | ☐ |
@@ -67,24 +72,28 @@ Open http://localhost:8080
 
 ## 5. Landing page — sections
 
-Click **See how it decides**, then keep scrolling to the bottom.
+Click **See how it decides**, then keep scrolling to the bottom. Cards lift slightly on hover.
 
 | Section | Expect | |
 |---|---|---|
 | Navigation | The four links (Signals, Intelligence, Scenarios, Status) scroll smoothly to their sections | ☐ |
-| 01 The night shift | Four cards: Night-flow drift, Pressure events, Ageing work orders, Citizen reports | ☐ |
-| 02 Intelligence and fusion | Four role cards (Temporal / NRW anomaly, Hydraulic stress, Citizen-report NLP, Impact ranker) and a "Fusion policy layer" panel with rules F2, F3, F6 | ☐ |
-| 03 Explainable by default | A queue-item card for `DMA-GUL-014` with Pattern, Evidence, Impact, Next step, Caveat | ☐ |
-| 04 Scenario replay | Rows A to E; B and C carry a "LIVE DEMO PICK" tag | ☐ |
-| 05 Case workflow | Seven workflow steps from Detect to Resolve / escalate, and four "Never …" guardrail cards | ☐ |
-| 06 Deploy and observe | A panel showing `docker compose up --build` and live API values | ☐ |
+| 01 The night shift | Four cards, each a different colour with a small chart: **Night-flow drift** (blue, "+18%", a rising line over a dashed baseline), **Pressure events** (teal, "128 kPa", three bars tagged HIGH / MEDIUM / LOW), **Ageing work orders** (orange, "13 days", four bars for WO-8831, WO-9155, WO-9012, WO-9100), **Citizen reports** (violet, "3 → 2", two Bangla and one English message, the third marked as a duplicate of RPT-1001) | ☐ |
+| 02 Intelligence and fusion | Four role cards with a coloured top edge (Temporal / NRW anomaly, Hydraulic stress, Citizen-report NLP, Impact ranker). On a wide screen, four dotted coloured lines flow from the cards down into a "Fusion policy layer" panel with a gradient border, rules F2, F3, F6, and five "Emits per DMA" chips | ☐ |
+| 03 Explainable by default | A queue-item card for `DMA-GUL-014` with Pattern, Evidence, Impact, Next step, Caveat, and a three-segment confidence meter | ☐ |
+| 04 Scenario replay | Five cards. B and C are the two large ones on top and carry a "LIVE DEMO PICK" badge; A, D, E are below. Each shows its file name | ☐ |
+| 05 Case workflow | Three role cards (coordinator, crew lead, NRW analyst), a numbered seven-step line from Detect to Resolve / escalate (steps 1–3 filled), and four red "Never …" guardrail cards | ☐ |
+| 06 Deploy and observe | A dark terminal window showing `docker compose up --build` and a live JSON health response | ☐ |
+
+Spot-check that the figures are real: open `Data_Pack/Data_Pack/samples/` and confirm
+`dma_metrics.csv` has DMA-GUL-014 night flow 18.2 → 21.5, `pressure_events.csv` has 128 / 142 /
+155 kPa, `work_orders.csv` has SLA hours 36 / 48 / 72 / 120. ☐
 
 ## 6. The interactive queue-item preview (section 03)
 
 | Do | Expect | |
 |---|---|---|
-| Look at the card as loaded | Confidence reads **High** (blue in light theme, cyan in dark); Caveat reads "None. All feeds live." | ☐ |
-| Click **Feed stale** | Confidence changes to **Medium · review required** (amber); Caveat changes to "Pressure feed stale since 14:32 UTC — confidence capped, rank frozen" | ☐ |
+| Look at the card as loaded | Confidence reads **High** (blue in light theme, cyan in dark) with all three meter segments filled; Caveat reads "None. All feeds live." | ☐ |
+| Click **Feed stale** | Confidence changes to **Medium · review required** (amber) with two segments filled; Caveat changes to "Pressure feed stale since 14:32 UTC — confidence capped, rank frozen" | ☐ |
 | Click **বাংলা** | The card body becomes a Bangla alert; with the feed stale it includes the amber sentence about the sensor delay | ☐ |
 | Click **Feed live** | The amber sentence disappears from the Bangla text; confidence returns to High | ☐ |
 | Click **বাংলা** again | The English evidence rows return | ☐ |
@@ -93,9 +102,9 @@ Click **See how it decides**, then keep scrolling to the bottom.
 
 | Do | Expect | |
 |---|---|---|
-| Read the panel | API online · `v0.1.0 · build phase 0` · `8 DMAs · 5 scenarios · 10 schemas found` · an uptime | ☐ |
-| Wait 10–20 seconds | Uptime increases by itself | ☐ |
-| Run `docker compose stop api`, wait up to 10 seconds | Panel and top-right pill switch to a red dot and "API unreachable"; the rest of the page keeps working | ☐ |
+| Read the terminal | Top-right of the terminal says "API online"; the JSON shows `"status": "ok"`, `"version": "0.1.0"`, `"phase": 0`, an `uptime_s` number and `"dmas": 8, "scenarios": 5, "schemas": 10` | ☐ |
+| Wait 10–20 seconds | `uptime_s` increases by itself | ☐ |
+| Run `docker compose stop api`, wait up to 10 seconds | Terminal header and the navbar pill switch to red "API unreachable"; the rest of the page keeps working | ☐ |
 | Run `docker compose start api`, wait up to 20 seconds | Both return to green "API online" and the uptime restarts near zero | ☐ |
 
 ## 8. Small screens
@@ -105,7 +114,7 @@ Open the browser dev tools (F12), switch to device mode, choose a phone size (39
 | Expect | |
 |---|---|
 | No horizontal scrolling anywhere on the page | ☐ |
-| The 3D model sits in a band above the headline; headline, paragraph and buttons are on a clean background and fully readable | ☐ |
+| The 3D city sits in a band above the headline; headline, paragraph and buttons are on a clean background and fully readable | ☐ |
 | The navigation links are hidden; logo, API pill and theme button remain | ☐ |
 | The preview card's toggles still work by tap | ☐ |
 

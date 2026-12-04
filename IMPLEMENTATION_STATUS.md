@@ -3,7 +3,7 @@
 Live tracker for `IMPLEMENTATION_PLAN.md`. Updated at the end of every phase, in the same
 commit as the code. **To resume work: read "Resume here" first.**
 
-Last updated: 2026-12-04 · after Phase 0, revision 2 (light theme, fonts, hero fix)
+Last updated: 2026-12-04 · after Phase 0, revision 3 (design pass: type, Dhaka 3D city, richer sections)
 
 ---
 
@@ -42,8 +42,8 @@ Last updated: 2026-12-04 · after Phase 0, revision 2 (light theme, fonts, hero 
 | Data pack | Mounted read-only into the API at `/data/pack` from `Data_Pack/Data_Pack/` (organizers' files untouched) |
 | Frontend | Vite + React 19 + TypeScript + Tailwind 4; react-three-fiber hero |
 | Theme | Light by default; sun/moon toggle in the navbar; choice stored in `localStorage` (`probaho-theme`) and applied before first paint. All colours are CSS tokens in `frontend/src/index.css`; the 3D scene has one palette per theme in `HeroScene.tsx` |
-| Typefaces | Geist (UI), Geist Mono (labels, IDs, metrics), Instrument Serif italic (accent words), Anek Bangla (Bangla) — self-hosted via `@fontsource`, no CDN |
-| Landing page | 3D DMA network hero (8 DMAs at real centroids, 2 flagged), signals, 4 roles + fusion, interactive queue-item preview (live/stale feed, EN/বাংলা), scenarios A–E, case workflow, live system-status panel |
+| Typefaces | Bricolage Grotesque (headings), Plus Jakarta Sans (UI/body), JetBrains Mono (labels, IDs, metrics), Instrument Serif italic (accent words), Anek Bangla (Bangla) — self-hosted via `@fontsource`, no CDN |
+| Landing page | 3D Dhaka scene (painted apartment blocks with rooftop water tanks, street grid with buses, CNGs and rickshaws, trees, river with embankment and boats, mosque, overhead water tanks; 8 DMAs snapped to street junctions, mains along streets, 2 flagged with droplet fountains; lit windows in dark theme) · motto marquee · signal cards with visuals drawn from Data_Pack rows · 4 role cards flowing into the fusion panel · interactive queue-item preview (live/stale feed, EN/বাংলা) · scenario cards A–E · personas, workflow stepper and guardrails · live terminal status panel |
 | Config | `.env.example` lists every variable; `.env` is git-ignored; nothing secret in the repo |
 
 ## Verified in Phase 0
@@ -61,6 +61,13 @@ Last updated: 2026-12-04 · after Phase 0, revision 2 (light theme, fonts, hero 
 - Credentials checked with read-only calls (no values printed or logged): both OpenRouter keys
   answer 200 and are free-tier; Supabase REST answers 200 with the service-role key and has
   no tables yet.
+- Revision 3, same browser checks on the production build: light default, toggle persists
+  across reload, all five typefaces load, hero label clears the navbar at the same five
+  window sizes (40–199 px), hover tag works, no console errors, no mobile overflow. The 3D
+  scene stops rendering while scrolled out of view.
+- Placeholder audit of the landing page: every figure traces to a Data_Pack row or the live
+  API. One exception remains and is listed under known limitations (the preview card's
+  confidence label).
 - Not exercised by automation: step 7 of the walkthrough (stopping the API to see the red
   "API unreachable" state) — left for the manual walkthrough.
 
@@ -76,6 +83,8 @@ Last updated: 2026-12-04 · after Phase 0, revision 2 (light theme, fonts, hero 
 | 2026-12-04 | Commits pushed straight to `main`, sole author (the machine's git identity, confirmed by the team), no co-author trailer | Team instruction |
 | 2026-12-04 | **Light theme is the default**, dark is a toggle; applies to every future screen | Team instruction after first review |
 | 2026-12-04 | Typefaces: Geist + Geist Mono + Instrument Serif italic + Anek Bangla | Team asked for more polished type. No source documents what hackathon winners use; current SaaS-gallery and pairing guides converge on Geist with Geist Mono for labels and Instrument Serif for accents |
+| 2026-12-04 | **No placeholder data anywhere**: only Data_Pack rows, labelled generated history, or live computations; otherwise "not available" | Team instruction |
+| 2026-12-04 | Design direction: vivid, colourful, Bangladesh-contextual; typefaces changed to Bricolage Grotesque + Plus Jakarta Sans + JetBrains Mono | Team found the minimal look and Geist "blunt"; judges see only the frontend |
 | 2026-12-04 | OpenRouter key pool: every `.env` variable whose name contains `openrouter` is a key; rotate on 429/401 | Team supplied two free-tier keys under custom names; each key has its own daily cap |
 
 ## Open items for the team
@@ -89,6 +98,10 @@ Last updated: 2026-12-04 · after Phase 0, revision 2 (light theme, fonts, hero 
 ## Known limitations right now
 
 - Only the landing page exists; "Command Center" and all intelligence are planned, not built.
-- The queue-item preview on the landing page is a static preview using data-pack values; the
-  confidence labels in it are illustrative until the fusion layer (Phase 3) produces real ones.
+- The landing page's queue-item preview uses real Data_Pack values for evidence and impact,
+  but its confidence label ("High" / "Medium · review required") is not computed yet — it
+  demonstrates rule F6. It is the one element not yet backed by data; Phase 3 rewires the card
+  to the live top item of `/api/queue`.
+- In the 3D hero, DMA ids, names, positions and notes are data; buildings, traffic, river and
+  the routes of the mains are illustration (the pack has no network topology).
 - No authentication. Planned as a role switcher only (statement allows simplified roles).

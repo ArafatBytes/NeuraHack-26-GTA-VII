@@ -1,46 +1,84 @@
 @import "tailwindcss";
 
 /* Light is the default theme. Dark overrides the same tokens below, so every utility
-   (bg-bg, text-ink/60, border-accent/25 ...) follows the theme with no per-component code. */
-@theme {
-  --color-bg: #f3f6f9;
-  --color-panel: #e6ecf2;
-  --color-ink: #0a1c2e;
-  --color-accent: #0a6fae;
+   (bg-bg, text-ink/60, border-accent/25 ...) follows the theme with no per-component code.
+   `static` keeps every token in the CSS even when it is only read through var() in a component. */
+@theme static {
+  --color-bg: #f5f8fc;
+  --color-panel: #eaf1f9;
+  --color-surface: #ffffff;
+  --color-ink: #0b1f33;
+  /* brand: water, from deep blue to cyan */
+  --color-accent: #0b63ce;
+  --color-accent2: #06a5c9;
+  /* one colour per signal family, used the same way everywhere */
+  --color-flow: #2563eb;
+  --color-pressure: #0d9488;
+  --color-ops: #ea580c;
+  --color-voice: #7c3aed;
   /* risk semantics only: never decoration */
-  --color-warn: #a35a00;
-  --color-crit: #c8372b;
-  --color-ok: #0f9d6b;
+  --color-warn: #b45309;
+  --color-crit: #dc2626;
+  --color-ok: #059669;
 
-  --font-sans: "Geist Variable", "Anek Bangla Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Anek Bangla Variable", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans Variable", "Anek Bangla Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-serif: "Instrument Serif", "Times New Roman", serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, Consolas, monospace;
-  --font-bn: "Anek Bangla Variable", "Geist Variable", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, Consolas, monospace;
+  --font-bn: "Anek Bangla Variable", "Plus Jakarta Sans Variable", sans-serif;
 
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-marquee: marquee 38s linear infinite;
+  --animate-dash: dash 1.4s linear infinite;
+  --animate-pulse-dot: pulse-dot 2s ease-in-out infinite;
+
+  @keyframes marquee {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  @keyframes dash {
+    to {
+      stroke-dashoffset: -24;
+    }
+  }
+  @keyframes pulse-dot {
+    50% {
+      box-shadow: 0 0 0 6px transparent;
+    }
+  }
 }
 
 :root {
   color-scheme: light;
-  --glass-from: rgb(255 255 255 / 0.82);
-  --glass-to: rgb(255 255 255 / 0.58);
-  --glass-shadow: 0 1px 2px rgb(10 28 46 / 0.04), 0 10px 30px -12px rgb(10 28 46 / 0.14);
-  --grain: 0.035;
+  --card-shadow: 0 1px 2px rgb(11 31 51 / 0.05), 0 12px 32px -14px rgb(11 31 51 / 0.18);
+  --card-shadow-hover: 0 2px 4px rgb(11 31 51 / 0.06), 0 22px 44px -16px rgb(11 99 206 / 0.3);
+  --glass: rgb(255 255 255 / 0.72);
+  --on-brand: #ffffff;
+  --grain: 0.03;
+  --dot: rgb(11 31 51 / 0.13);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
   --color-bg: #03080f;
-  --color-panel: #07131f;
+  --color-panel: #06111d;
+  --color-surface: #0a1826;
   --color-ink: #eaf4fb;
-  --color-accent: #4fd8ff;
+  --color-accent: #4fb8ff;
+  --color-accent2: #3ee0d0;
+  --color-flow: #60a5fa;
+  --color-pressure: #2dd4bf;
+  --color-ops: #fb923c;
+  --color-voice: #a78bfa;
   --color-warn: #ffb23e;
   --color-crit: #ff6257;
   --color-ok: #3ddc97;
-  --glass-from: rgb(234 244 251 / 0.055);
-  --glass-to: rgb(234 244 251 / 0.02);
-  --glass-shadow: none;
-  --grain: 0.07;
+  --card-shadow: 0 0 0 1px rgb(234 244 251 / 0.03), 0 16px 40px -20px rgb(0 0 0 / 0.8);
+  --card-shadow-hover: 0 0 0 1px rgb(79 184 255 / 0.25), 0 24px 50px -18px rgb(79 184 255 / 0.25);
+  --glass: rgb(10 24 38 / 0.7);
+  --on-brand: #03121f;
+  --grain: 0.06;
+  --dot: rgb(234 244 251 / 0.1);
 }
 
 html {
@@ -55,51 +93,121 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  word-spacing: 0.05em;
   overflow-x: clip;
   transition: background-color 0.3s ease, color 0.3s ease;
 }
 
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+}
+
 ::selection {
-  background: color-mix(in srgb, var(--color-accent) 28%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 26%, transparent);
 }
 
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 3px;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
-/* the one surface material, reused for nav, cards and tags */
+/* ---------- brand ---------- */
+
+.text-brand {
+  background: linear-gradient(100deg, var(--color-accent) 10%, var(--color-accent2) 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* text on the brand gradient flips with the theme: the dark theme's gradient is light */
+.bg-brand {
+  background: linear-gradient(110deg, var(--color-accent), var(--color-accent2));
+  color: var(--on-brand);
+}
+
+/* ---------- surfaces ---------- */
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid color-mix(in srgb, var(--color-ink) 9%, transparent);
+  box-shadow: var(--card-shadow);
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s ease, border-color 0.35s ease;
+}
+
+.card-lift:hover {
+  transform: translateY(-5px);
+  box-shadow: var(--card-shadow-hover);
+  border-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
+}
+
+/* floating chrome: navbar */
 .glass {
-  background: linear-gradient(180deg, var(--glass-from), var(--glass-to));
+  background: var(--glass);
+  border: 1px solid color-mix(in srgb, var(--color-ink) 9%, transparent);
+  box-shadow: var(--card-shadow);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+}
+
+/* DMA tags pinned over the 3D scene */
+.tag {
+  background: var(--color-surface);
   border: 1px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
-  box-shadow: var(--glass-shadow);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--card-shadow);
+}
+
+/* small coloured square that carries an icon; colour comes from --tone */
+.chip-icon {
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tone) 22%, transparent);
+}
+
+/* ---------- section texture ---------- */
+
+/* dotted engineering-paper backdrop that fades out toward the edges */
+.dots {
+  background-image: radial-gradient(var(--dot) 1px, transparent 1.2px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 75% 70% at 50% 40%, #000 30%, transparent 78%);
+  -webkit-mask-image: radial-gradient(ellipse 75% 70% at 50% 40%, #000 30%, transparent 78%);
 }
 
 /* Hero text protection. Phones: the copy sits on solid background and the 3D model shows
    only in the band above it. Wider screens: copy on the left, model on the right. */
 .hero-scrim {
   --clear: color-mix(in srgb, var(--color-bg) 0%, transparent);
-  background: linear-gradient(to top, var(--color-bg) 60%, var(--clear) 80%);
+  background: linear-gradient(to top, var(--color-bg) 70%, var(--clear) 85%);
 }
 @media (min-width: 48rem) {
   .hero-scrim {
     background:
-      linear-gradient(to top, var(--color-bg) 3%, var(--clear) 42%),
-      linear-gradient(to right, color-mix(in srgb, var(--color-bg) 84%, transparent) 0%, var(--clear) 52%);
+      linear-gradient(to top, var(--color-bg) 4%, var(--clear) 30%),
+      linear-gradient(to right, var(--color-bg) 0%, color-mix(in srgb, var(--color-bg) 95%, transparent) 40%, var(--clear) 63%);
   }
 }
 
 /* micro-label system */
 .label {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 500;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--color-ink) 55%, transparent);
+  color: color-mix(in srgb, var(--color-ink) 58%, transparent);
+}
+
+/* outlined display type for the marquee */
+.outline-text {
+  color: transparent;
+  -webkit-text-stroke: 1.2px color-mix(in srgb, var(--color-ink) 30%, transparent);
 }
 
 /* film grain: unifies the 3D canvas and the UI, hides gradient banding */
@@ -120,6 +228,7 @@ body {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

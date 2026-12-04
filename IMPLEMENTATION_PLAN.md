@@ -138,7 +138,7 @@ Sources: [Frontiers in Water 2025 — MNF/night consumption](https://www.frontie
 | Layer | Choice | Why |
 |---|---|---|
 | Frontend | React + Vite + TypeScript + Tailwind, `three` / react-three-fiber (3D), MapLibre GL (3D extruded DMA map), Recharts, `motion` | Fast to build, 3D without tokens or paid tiles |
-| Theme and type | **Light by default**, dark via a toggle (remembered per browser); all colours are CSS tokens, so every screen follows the theme. Geist (UI), Geist Mono (labels, IDs, metrics), Instrument Serif italic (accent words), Anek Bangla (Bangla) — all self-hosted | Team decision 2026-12-04; Geist + Geist Mono + Instrument Serif is the pairing current SaaS galleries converge on |
+| Theme and type | **Light by default**, dark via a toggle (remembered per browser); all colours are CSS tokens, so every screen follows the theme. Bricolage Grotesque (headings), Plus Jakarta Sans (UI and body), JetBrains Mono (labels, IDs, metrics), Instrument Serif italic (accent words), Anek Bangla (Bangla) — all self-hosted. Four tone colours used the same way everywhere: flow (blue), pressure (teal), operations (orange), citizen voice (violet) | Team decisions 2026-12-04: vivid and colourful rather than minimal |
 | Backend | Python 3.12 + FastAPI + uvicorn (single process) | ML ecosystem; one service to keep alive |
 | Intelligence | numpy, scikit-learn, scipy (CPU only) | Statement asks for CPU-friendly techniques |
 | Validation | `jsonschema` against the organizers' schema files | Reuse the given schemas instead of re-typing them |
@@ -347,10 +347,17 @@ WO age + raw report count, with a manual-review flag on every row and a banner.
 | `/app/docs` | Architecture diagram, data note, responsible-design note |
 
 Role switcher (Coordinator / Crew lead / NRW analyst) changes the acting user and which
-actions are offered. Design language: light theme by default (cool off-white, deep navy ink,
-one blue accent) with a dark toggle; amber/red reserved for risk semantics; Geist + Geist
-Mono + Instrument Serif + Anek Bangla; 3D map and scenes. Maps, charts and 3D scenes must
-read their colours from the theme tokens.
+actions are offered. Design language: light theme by default with a dark toggle; vivid but
+professional — coloured icon chips, the blue-to-cyan brand gradient, real mini-visualizations
+inside cards, and Dhaka context in 3D scenes (painted apartment blocks with rooftop water
+tanks, rickshaws and buses, trees, the river and its embankment). Amber/red stay reserved for
+risk. Maps, charts and 3D scenes read their colours from the theme tokens.
+
+**No placeholder data, anywhere.** Every figure on any screen comes from the Data_Pack, from
+labelled generated history, or from a live computation. Anything not computed yet is shown as
+"not available" or left out. In Phase 3 the landing page's queue-item preview is rewired to
+the live top item of `/api/queue`, replacing the one remaining illustrative element (its
+confidence label).
 
 ---
 
