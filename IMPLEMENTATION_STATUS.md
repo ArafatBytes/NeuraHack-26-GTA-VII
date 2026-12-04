@@ -12,8 +12,10 @@ Last updated: 2026-12-04 · after Phase 0, revision 2 (light theme, fonts, hero 
 - **Current state:** Phase 0 complete and pushed, including the team's first review round
   (light theme by default with a dark toggle, new typefaces, hero overflow fix). Waiting for
   approval to start Phase 1.
-- **Next action:** Phase 1 — Supabase schema, ingest + validation + rejection log, history
-  generator, platform clock, Ingest Monitor page (plan §4 and §9).
+- **Ready for Phase 1 and 2:** generated live history and the feature module (see "What exists
+  now"). Nothing in the API loads them yet.
+- **Next action:** Phase 1 — Supabase schema, ingest + validation + rejection log, loading the
+  generated history, platform clock, Ingest Monitor page (plan §4 and §9).
 - **Blocked on:** nothing. Supabase and OpenRouter keys are in `.env` and verified. During
   Phase 1 someone must run `supabase/schema.sql` once in the Supabase SQL editor.
 
@@ -44,6 +46,9 @@ Last updated: 2026-12-04 · after Phase 0, revision 2 (light theme, fonts, hero 
 | Theme | Light by default; sun/moon toggle in the navbar; choice stored in `localStorage` (`probaho-theme`) and applied before first paint. All colours are CSS tokens in `frontend/src/index.css`; the 3D scene has one palette per theme in `HeroScene.tsx` |
 | Typefaces | Geist (UI), Geist Mono (labels, IDs, metrics), Instrument Serif italic (accent words), Anek Bangla (Bangla) — self-hosted via `@fontsource`, no CDN |
 | Landing page | 3D DMA network hero (8 DMAs at real centroids, 2 flagged), signals, 4 roles + fusion, interactive queue-item preview (live/stale feed, EN/বাংলা), scenarios A–E, case workflow, live system-status panel |
+| Live history | `backend/app/data/live_history.csv`: 60 generated normal days for each of the 8 DMAs, labelled `generated_v1` |
+| Features | `backend/app/features.py`: per-DMA baselines and 13 features, shared by the app and the offline generator |
+| Data generator | `Gemma-Bhai/generate_data.py`: rebuilds the live history and the offline training / shifted-test corpora, then runs 12 checks. Method in `Gemma-Bhai/DATA_NOTE.md` |
 | Config | `.env.example` lists every variable; `.env` is git-ignored; nothing secret in the repo |
 
 ## Verified in Phase 0

@@ -8,7 +8,7 @@
 
 Starter metrics in `Data_Pack/samples/dma_metrics.csv` contain only 17 rows across 8 DMAs (4 days for 3 DMAs and 1 day for 5 DMAs), which is insufficient for 28-day robust baselines, trend/drift statistics, or supervised pattern classification. To address this without contaminating evaluation:
 
-1. **`live_history.csv` (`480` rows):** 60 days of clean, normal pre-starter history (`source = generated_v1`, `is_generated = true`) ending the day before each of the 8 starter DMAs' `first_real_day`. Loaded by the live platform so rolling 28-day baselines exist from day one without modifying any organizer row.
+1. **`backend/app/data/live_history.csv` (`480` rows):** 60 days of clean, normal pre-starter history (`source = generated_v1`, `is_generated = true`) ending the day before each of the 8 starter DMAs' `first_real_day`. Loaded by the live platform so rolling 28-day baselines exist from day one without modifying any organizer row.
 2. **`training_raw.csv` & `training_features.csv` (`~237,600` rows across `2,000` fictional `SYN-*` DMAs):** Large labelled corpus (`source = synthetic_train_v1`) used strictly offline for model development and validation. **Never loaded into the live application.** Assigned to `train` (70%), `val` (15%), and `test` (15%) strictly by `dma_id` so no DMA crosses split boundaries.
 3. **`shifted_test_raw.csv` & `shifted_test_features.csv` (`~35,280` rows across `300` fictional `SHF-*` DMAs):** Deliberate domain-shift stress test (`source = synthetic_shifted_v1`, `split = shifted_test`) with higher noise, higher background loss, stronger weekly seasonality, smaller leaks, and 2× stale/missing data rates.
 
@@ -27,7 +27,7 @@ Each fictional DMA runs for 120 daily steps with randomized start dates (`2025-0
 - **Event archetypes (`days 42–119`):** 20% of DMAs have `0` events (with hard negatives: 1-day night-flow spikes and 1–2 day holiday demand dips). The remaining 80% receive `1–4` events:
   - `physical_loss_suspected`: Added inflow leak `L` (sudden or 3–21 day linear ramp); night flow increases by `k * L / 24` (`k ∈ [1.0, 2.5]`, resampled downward rather than clipped if approaching `inflow / 24`). Some leaks are repaired and settle 0–4% above old night flow before returning to `normal`. Early ramp days with `L < 2%` of normal inflow are marked `label_ambiguous = 1` and labelled `normal` (or `demand_surge` if overlapping a surge).
   - `billing_artifact`: Metered consumption jumps 20–50% for 1–3 days while inflow and night flow remain unchanged, driving apparent loss strictly negative on all non-stale rows. Never overlaps other events.
-  - `demand_surge`: Metered consumption and inflow rise together by 5–20% of clean metered demand for 2–10 days; night flow and apparent loss remain unchanged.
+  - `demand_surge`: Metered consumption and inflow rise together by 5–20% of clean metered demand for 7–10 days (shorter if the leak it overlaps ends first); night flow and apparent loss remain unchanged.
   - `demand_plus_loss`: Simultaneous overlap of an active established leak and a demand surge (effects summed).
 - **Data quality imperfections:** Missing days (~1% train / ~2% shifted), blank `inflow_kl` (~1% / ~2%), `estimated` rows with extra ~4–4.5% measurement noise (~1% / ~1.5%), and `stale` rows repeating the last observed values (~2% / ~4%, flagged `label_ambiguous = 1`). `billing_batch` appears on ~70% of `billing_artifact` rows and ~0.5% of `normal` rows as a noisy false-positive flag.
 
@@ -51,7 +51,26 @@ Each fictional DMA runs for 120 daily steps with randomized start dates (`2025-0
 
 ## 4. Feature Engineering (`features.py`)
 
-`compute_features(df)` computes 15 scale-invariant, leak-free features (`FEATURE_COLUMNS`) using only raw metric columns and calendar-day indexing (`[t-35, t-8]` `"ok"`-only baseline, minimum 14 usable days, robust spread `max(1.4826 * MAD, 1% * median)`). It never reads IDs, dates, absolute kL magnitudes, `billing_batch`, or any ground-truth/label columns.
+The code is in `backend/app/features.py`. The generator and the live platform import the same module, so training and inference cannot drift apart.
+
+`compute_features(df)` computes 13 size-invariant features (`FEATURE_COLUMNS`) with no future data, using only raw metric columns and calendar days (`[t-35, t-8]` `"ok"`-only baseline, minimum 14 usable days, robust spread `max(1.4826 * MAD, 1% * median)`). No feature contains an ID, a date, an absolute kL value, the `billing_batch` flag or any label.
+
+- **Only changes, never levels.** An earlier version also had `loss_frac` (loss / inflow) and `night_share` (night flow / average inflow). They describe what is normal for a DMA, so a test model learned "high-loss DMA = leak" and raised false leak alarms on 47% of normal days in the shifted test. Both were removed.
+- **Suspected-loss days stay out of the baseline.** A day with night flow more than 5% above baseline *and* apparent loss up by more than 2% of baseline inflow is skipped, and the window reaches further back. Without this, a leak became its own baseline after about three weeks and disappeared. Consequence: the baseline stays frozen until the DMA recovers, so a permanent, legitimate change that widens apparent loss needs a human to review it.
+- **Rows with flags but no values (Scenario C)** keep the DMA's last known values and do not disturb the real row of the same day. The caller must still show the original observation time.
+- **Repairs (Scenario E).** Pass `repairs={dma_id: [closed_at]}` from closed leak work orders. The 3-day mean, 7-day slope and CUSUM restart the next day, so a repaired leak does not keep raising an alarm.
+- **Date handling** sets nanoseconds explicitly, because pandas 2 and 3 parse dates to different units. Versions are pinned in `backend/requirements.txt`.
+
+---
+
+### Reproducing the files
+
+```bash
+pip install -r backend/requirements.txt
+python Gemma-Bhai/generate_data.py
+```
+
+This rewrites `backend/app/data/live_history.csv` (identical with the default seed) and creates the four large CSVs in `Gemma-Bhai/`, which git ignores. It then runs 12 checks and exits with an error if any fail. Use `--out-dir` to write everything somewhere else.
 
 ---
 
@@ -61,4 +80,4 @@ Each fictional DMA runs for 120 daily steps with randomized start dates (`2025-0
 2. **Daily temporal granularity:** Intraday hourly hydrographs are collapsed into daily totals (`inflow_kl`, `metered_consumption_kl`) and a single daily minimum (`night_flow_kl_h`), matching the organizer schema.
 3. **Simplified Dhaka synthetic scale:** Consistent with `Data_Pack/README.md` and the problem statement, absolute kL/day levels match the organizer's synthetic starter table rather than full city-scale per-capita consumption; models rely strictly on relative ratios against each DMA's own baseline.
 4. **Independence across DMAs:** DMAs are simulated independently without cross-boundary flow transfers or shared parent-DMA upstream meter coupling.
-5. **Single-modality features:** `features.py` operates strictly on DMA meter metrics; citizen reports, pressure events, and work orders are fused downstream by the platform's policy layer.
+5. **Single-modality features:** `backend/app/features.py` operates strictly on DMA meter metrics; citizen reports, pressure events, and work orders are fused downstream by the platform's policy layer.

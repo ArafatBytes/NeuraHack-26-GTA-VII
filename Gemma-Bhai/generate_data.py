@@ -1,13 +1,14 @@
 """Synthetic data generator and verification suite for Probaho DMA water-loss detection.
 
 Creates:
-  1. live_history.csv
+  1. live_history.csv (in backend/app/data/, loaded by the live platform)
   2. training_raw.csv
   3. shifted_test_raw.csv
   4. training_features.csv
   5. shifted_test_features.csv
 
-All generated values are synthetic. Run `python generate_data.py --help` for options.
+Files 2-5 are for offline training and testing only. All generated values are synthetic.
+Install backend/requirements.txt first. Run `python generate_data.py --help` for options.
 """
 
 from __future__ import annotations
@@ -21,7 +22,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from features import FEATURE_COLUMNS, compute_features
+BACKEND_DIR = Path(__file__).resolve().parents[1] / "backend"
+sys.path.insert(0, str(BACKEND_DIR))
+
+from app.features import FEATURE_COLUMNS, compute_features  # noqa: E402
 
 LIVE_TARGETS: list[tuple[str, float, float, float, str]] = [
     ("DMA-GUL-014", 700.0, 18.2, 735.0, "2025-11-28"),
@@ -573,7 +577,7 @@ def run_all_checks(
     seed: int,
     n_dmas: int,
 ) -> list[tuple[str, bool, str]]:
-    """Run checks 1..9 and raise RuntimeError if any check fails."""
+    """Run checks 1..12 and raise RuntimeError if any check fails."""
     results: list[tuple[str, bool, str]] = []
 
     def record(name: str, cond: bool, detail: str) -> None:
@@ -664,26 +668,22 @@ def run_all_checks(
         f"train_normal={shares_train.get('normal', 0):.2%}, min_train={min(shares_train.values()):.2%}",
     )
 
-    # Check 7: No future data leakage
-    sample_dmas = train_raw["dma_id"].drop_duplicates().iloc[:5].tolist()
-    sub_orig = train_raw[train_raw["dma_id"].isin(sample_dmas)].copy()
+    # Check 7: No future data leakage, tested at several cutoffs on DMAs that have leaks
+    leak_dmas = train_raw.loc[train_raw["true_leak_kl_day"] > 0, "dma_id"].unique()[:60]
+    sub_orig = train_raw[train_raw["dma_id"].isin(leak_dmas)]
     feat_orig = compute_features(sub_orig)
-    cutoff_ts = sub_orig.groupby("dma_id")["ts"].transform(lambda s: s.sort_values().iloc[len(s) // 2])
-    mask_le = sub_orig["ts"] <= cutoff_ts
-    # Mutate all rows strictly after cutoff_ts and re-compute
-    sub_mut = sub_orig.copy()
-    sub_mut.loc[~mask_le, "metered_consumption_kl"] = 99999.0
-    sub_mut.loc[~mask_le, "night_flow_kl_h"] = 999.0
-    sub_mut.loc[~mask_le, "inflow_kl"] = 99999.0
-    sub_mut.loc[~mask_le, "data_quality_flags"] = "ok"
-    feat_mut = compute_features(sub_mut)
-    # Also test dropping future rows completely
-    feat_trunc = compute_features(sub_orig.loc[mask_le].copy())
-    c7_ok = (
-        np.allclose(feat_orig.loc[mask_le].to_numpy(), feat_mut.loc[mask_le].to_numpy(), equal_nan=True)
-        and np.allclose(feat_orig.loc[mask_le].to_numpy(), feat_trunc.to_numpy(), equal_nan=True)
-    )
-    record("Check 7 (no future data leakage)", c7_ok, "exact match with mutated & truncated futures")
+    row_no = sub_orig.groupby("dma_id").cumcount()
+    c7_ok = len(leak_dmas) > 0
+    cutoffs = (55, 70, 85, 100, 112)
+    for cutoff in cutoffs:
+        past = row_no <= cutoff
+        sub_mut = sub_orig.copy()
+        for col in ("metered_consumption_kl", "night_flow_kl_h", "inflow_kl"):
+            sub_mut.loc[~past, col] = 999.0
+        sub_mut.loc[~past, "data_quality_flags"] = "ok"
+        for other in (compute_features(sub_mut)[past], compute_features(sub_orig[past])):
+            c7_ok = c7_ok and np.allclose(feat_orig[past], other, equal_nan=True)
+    record("Check 7 (no future data leakage)", c7_ok, f"{len(leak_dmas)} leak DMAs, {len(cutoffs)} cutoffs, future changed and removed")
 
     # Check 8: Same seed, same output
     lh_a = generate_live_history(seed)
@@ -737,6 +737,43 @@ def run_all_checks(
     c9_ok = all(c9_checks)
     record("Check 9 (real-row in-memory verification)", c9_ok, f"passed={sum(c9_checks)}/7")
 
+    # Check 10: Scenario C rows have flags but no values. They keep the last known values
+    # and must not disturb the real row of the same day.
+    blank = probe_df.iloc[[0]].assign(
+        ts="2025-12-01T18:00:00Z",
+        metered_consumption_kl=np.nan,
+        night_flow_kl_h=np.nan,
+        inflow_kl=np.nan,
+        data_quality_flags="stale|estimated",
+    )
+    gul = pd.concat([live_df[live_df["dma_id"] == "DMA-GUL-014"], probe_df.iloc[[0]]], ignore_index=True)
+    before = compute_features(gul).iloc[-1]
+    after = compute_features(pd.concat([gul, blank], ignore_index=True)).iloc[-2:]
+    metric_cols = [c for c in FEATURE_COLUMNS if c not in ("is_stale", "is_estimated")]
+    c10_ok = (
+        np.allclose(before, after.iloc[0], equal_nan=True)
+        and np.allclose(before[metric_cols], after.iloc[1][metric_cols], equal_nan=True)
+        and after.iloc[1]["is_stale"] == 1.0
+    )
+    record("Check 10 (flag-only rows keep last known values)", c10_ok, "Scenario C, DMA-GUL-014")
+
+    # Check 11: After a repair is closed (Scenario E), CUSUM restarts
+    gul = pd.concat([gul, probe_df.iloc[[6]]], ignore_index=True)
+    cusum_open = float(compute_features(gul)["night_flow_cusum_14d"].iloc[-1])
+    closed = {"DMA-GUL-014": ["2025-12-01T20:15:00Z"]}
+    cusum_closed = float(compute_features(gul, repairs=closed)["night_flow_cusum_14d"].iloc[-1])
+    c11_ok = cusum_open > 0.10 and cusum_closed < 0.05
+    record("Check 11 (CUSUM restarts after repair)", c11_ok, f"before={cusum_open:.3f}, after={cusum_closed:.3f}")
+
+    # Check 12: A leak must not become its own baseline. Compare leaks of 22+ days with
+    # the same DMAs' second week.
+    leak_day = pd.to_datetime(train_raw["ts"], utc=True).where(train_raw["true_leak_kl_day"] > 0)
+    age = (leak_day - leak_day.groupby(train_raw["dma_id"]).transform("min")).dt.days
+    excess = train_feat["night_flow_ratio"].where(train_raw["label_ambiguous"] == 0) - 1.0
+    old_leak, young_leak = float(excess[age >= 22].median()), float(excess[age.between(7, 13)].median())
+    c12_ok = old_leak > 0.8 * young_leak
+    record("Check 12 (old leaks stay visible)", c12_ok, f"median uplift days 7-13={young_leak:.1%}, day 22+={old_leak:.1%}")
+
     if not all(ok for _, ok, _ in results):
         for name, ok, detail in results:
             status = "PASS" if ok else "FAIL"
@@ -753,13 +790,14 @@ def main() -> None:
     parser.add_argument(
         "--out-dir",
         type=Path,
-        default=Path(__file__).resolve().parent,
-        help="Output directory (default: script directory)",
+        default=None,
+        help="Write all files here (default: live_history.csv to backend/app/data/, the rest to the script directory)",
     )
     args = parser.parse_args()
 
     t0 = time.perf_counter()
-    out_dir: Path = args.out_dir
+    out_dir: Path = args.out_dir or Path(__file__).resolve().parent
+    live_dir: Path = args.out_dir or BACKEND_DIR / "app" / "data"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. Generate raw datasets
@@ -795,17 +833,17 @@ def main() -> None:
     shift_feat = pd.concat([shift_raw[FEATURE_META_COLUMNS], shift_feats_only], axis=1)
 
     # 3. Write all 5 files
-    p_live = out_dir / "live_history.csv"
+    p_live = live_dir / "live_history.csv"
     p_train_raw = out_dir / "training_raw.csv"
     p_shift_raw = out_dir / "shifted_test_raw.csv"
     p_train_feat = out_dir / "training_features.csv"
     p_shift_feat = out_dir / "shifted_test_features.csv"
 
-    live_df.to_csv(p_live, index=False)
-    train_raw.to_csv(p_train_raw, index=False)
-    shift_raw.to_csv(p_shift_raw, index=False)
-    train_feat.to_csv(p_train_feat, index=False)
-    shift_feat.to_csv(p_shift_feat, index=False)
+    live_df.to_csv(p_live, index=False, lineterminator="\n")
+    train_raw.to_csv(p_train_raw, index=False, lineterminator="\n")
+    shift_raw.to_csv(p_shift_raw, index=False, lineterminator="\n")
+    train_feat.to_csv(p_train_feat, index=False, lineterminator="\n")
+    shift_feat.to_csv(p_shift_feat, index=False, lineterminator="\n")
 
     # Reload raw CSVs to verify rounded on-disk values too
     live_reloaded = pd.read_csv(p_live, keep_default_na=False)

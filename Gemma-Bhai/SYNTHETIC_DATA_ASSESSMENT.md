@@ -1,6 +1,6 @@
 # Synthetic Data Generation Assessment & Statistical Analysis
 
-Generated inside `Gemma-Bhai/` from inspecting `NeuraHack_2026___AI_Hackathon_Problem_Statement.pdf`, `IMPLEMENTATION_PLAN.md`, and every file in `data_pack/Data_Pack/`.  
+Generated inside `Gemma-Bhai/` from inspecting `NeuraHack_2026___AI_Hackathon_Problem_Statement.pdf`, `IMPLEMENTATION_PLAN.md`, and every file in `Data_Pack/Data_Pack/`.  
 Raw machine-readable metrics: [`dataset_stats.json`](./dataset_stats.json) · Analysis script: [`dataset_statistical_analysis.py`](./dataset_statistical_analysis.py)
 
 ---
@@ -12,7 +12,7 @@ Raw machine-readable metrics: [`dataset_stats.json`](./dataset_stats.json) · An
 | Entity | Starter Count | Synthetic Generation Needed? | Why |
 |---|---:|---|---|
 | **`dma_metrics` (history)** | 17 rows (8 DMAs) | **YES — Mandatory** | 5 of 8 DMAs have only **1 row** (`std = 0`, `MAD = 0`); the other 3 have **4 rows** with anomalies already embedded. 28-day rolling baseline, CUSUM, STL, IsolationForest, Scenario A (`DMA-JTR-002`), and `holdout_injection.csv` (`DMA-BRD-005`, `DMA-UTT-011`) mathematically fail without multi-week history. Also required by Problem Statement §8 & §12. |
-| **`dma_metrics` (training labels)** | 5 anomaly rows total in starter | **YES — Recommended (training-only)** | Only `3` leak, `1` billing, `1` heat row exist in starter (`+4` in scenarios, `+1` in holdout). Too few to fit an `sklearn` pattern classifier without overfitting. Synthesizing a few labelled historical episodes per DMA (distinct from organizer `ground_truth_tag`) solves this cleanly. |
+| **`dma_metrics` (training labels)** | 5 anomaly rows total in starter | **YES — Recommended (training-only)** | Only `3` leak, `1` billing, `1` heat row exist in starter (`+4` in scenarios, `+1` in holdout). Too few to fit an `sklearn` pattern classifier without overfitting. A separate labelled corpus of fictional DMAs (distinct from organizer `ground_truth_tag`, never loaded into the live app) solves this cleanly. |
 | **`dma_boundaries.geojson`** | 2 of 8 polygons | **YES — Recommended (UI/Map)** | Only `DMA-GUL-014` and `DMA-MDP-007` have polygons (`0.005° × 0.005°`, ~509 m × 556 m). Generating dashed square polygons of the same size around the other 6 centroids (`generated: true`) completes the 3D DMA map. |
 | **`citizen_reports`** | 5 starter + 10 Scen. B | **NO (for baseline)** | Scenario B & acceptance tests assert exact counts (`10` burst rows, `3` missing hints, `1` ambiguous). Adding synthetic reports to baseline would distort cluster counts and trigger false alerts. (Optional offline NLP unit-test fixtures only.) |
 | **`work_orders`, `crews`, `pressure_events`, `critical_sites`** | 4 / 5 / 3 / 5 | **NO** | Crew capacity (`CREW-N1` = 2 acoustic jobs), WO ages (`WO-8831` = 13d), sensor coverage (only 3 DMAs have sensors), and critical-site proximity (`SITE-001` clinic 146.7 m from `GUL-014`) are calibrated for the acceptance scenarios. |
@@ -20,7 +20,7 @@ Raw machine-readable metrics: [`dataset_stats.json`](./dataset_stats.json) · An
 
 ---
 
-## 2. Statistical Inspection of `data_pack/Data_Pack/`
+## 2. Statistical Inspection of `Data_Pack/Data_Pack/`
 
 ### 2.1 Dataset Inventory
 - **Baseline (`samples/`):** `8` DMAs (`dma_master.csv`), `17` metric rows (`dma_metrics.csv`), `5` citizen reports, `4` work orders, `3` pressure events, `5` critical sites, `5` crews, `8` gazetteer landmarks (`33` pipe-separated aliases), `2` boundary polygons.
@@ -66,15 +66,10 @@ Raw machine-readable metrics: [`dataset_stats.json`](./dataset_stats.json) · An
 
 ---
 
-## 3. Recommended Synthetic Data Generation Design (Awaiting Approval)
+## 3. Synthetic Data Design
 
-If approved, generate **only** the following deterministic, clearly labelled data (leaving all organizer files untouched):
+Organizer files stay untouched. Method and parameters are in [`DATA_NOTE.md`](./DATA_NOTE.md).
 
-1. **`dma_metrics` 60-day pre-starter history (`8 × 60 = 480` rows, seed-fixed):**
-   - Date window: 60 days immediately preceding each DMA's earliest starter row (e.g., `2025-09-29` to `2025-11-27` for the 3 multi-day DMAs; `2025-10-02` to `2025-11-30` for the 5 single-day DMAs).
-   - Anchor level: each DMA's earliest clean starter row (`2025-11-28` for `GUL-014`, `DHN-003`, `MDP-007`; `2025-12-01` for the remaining 5). Specifically ensures `DMA-GUL-014`'s 28-day clean median is `~18.2 kL/h` so `21.5 kL/h` reads `+18.1%`.
-   - Weekly seasonality (`±3–5%` consumption/inflow, `±1.5–2.5%` night flow) + small Gaussian noise (`σ ≈ 1–2%`), clipped so `night_flow_kl_h < inflow_kl / 24` in 100% of rows and `metered_consumption_kl >= 0`, `inflow_kl >= 0`.
-   - Metadata flags: `is_generated = true`, `source = generated_v1`.
-   - Historical labelled episodes (in the first 32 days of the 60-day window so the **last 28 days before starter remain clean** for the rolling baseline!): per DMA, inject ~1 `billing_batch` day, ~2 `heat_demand_surge` days, and ~2 `repaired_leak` onset-to-recovery days, tagged with an internal training label column (`synthetic_pattern_label`, never mixed with organizer `ground_truth_tag`). This gives `~40+` labelled anomaly training rows and `~440` clean normal rows for `IsolationForest` + `sklearn` pattern classification without touching the 28-day clean baseline window!
-2. **`dma_boundaries` missing 6 polygons (`6` GeoJSON features):**
-   - `0.005° × 0.005°` squares centered at each of the 6 missing DMAs' `(centroid_lat, centroid_lon)`, flagged `generated: true`.
+1. **Live history (done):** `8 × 60 = 480` daily rows before each DMA's first starter row, in `backend/app/data/live_history.csv`, with `is_generated = true` and `source = generated_v1`. Each DMA is anchored to its first clean starter row, so `DMA-GUL-014` reads about `+18%` on Dec 1. It contains **normal behaviour only**: no leaks, surges or billing events are injected into live history.
+2. **Training and shifted-test corpora (done):** labelled events live only in separate files of fictional `SYN-*` and `SHF-*` DMAs, created by `generate_data.py` and never loaded into the live app.
+3. **`dma_boundaries` missing 6 polygons (not done yet):** `0.005° × 0.005°` squares centred on each of the 6 missing DMAs' `(centroid_lat, centroid_lon)`, flagged `generated: true`.

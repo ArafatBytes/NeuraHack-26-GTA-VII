@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA_PACK = ROOT / "data_pack" / "Data_Pack"
+DATA_PACK = ROOT / "Data_Pack" / "Data_Pack"
 OUT_DIR = Path(__file__).resolve().parent
 
 
@@ -355,7 +355,7 @@ def main() -> None:
     }
 
     out_json = OUT_DIR / "dataset_stats.json"
-    out_json.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
+    out_json.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8", newline="\n")
     print(f"Wrote {out_json}")
     print(json.dumps(results, indent=2, ensure_ascii=False))
 
