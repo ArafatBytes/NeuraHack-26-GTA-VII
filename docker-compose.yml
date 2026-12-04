@@ -30,16 +30,19 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # ---- optional: docker compose --profile observability up -d   (Grafana http://localhost:3000, Prometheus http://localhost:9090)
+  # ---- optional: docker compose --profile observability up -d
+  # Grafana is served by the web container at /grafana/ (http://localhost:8080/grafana/).
+  # Its own ports bind to 127.0.0.1 only, so on a server they are never reachable from outside.
   prometheus:
     image: prom/prometheus:v2.55.1
     profiles: ["observability"]
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
-      - "${PROMETHEUS_PORT:-9090}:9090"
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     depends_on:
       - api
+    restart: unless-stopped
 
   grafana:
     image: grafana/grafana:11.3.1
@@ -48,13 +51,18 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_AUTH_DISABLE_LOGIN_FORM: "false"
+      GF_SERVER_ROOT_URL: "${GRAFANA_ROOT_URL:-http://localhost:8080/grafana/}"
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      # empty falls back to Grafana's default (admin/admin): fine on localhost, set it in .env on a server
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:-}"
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports:
-      - "${GRAFANA_PORT:-3000}:3000"
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
     depends_on:
       - prometheus
+    restart: unless-stopped
 
   # ---- optional: docker compose --profile loadtest run --rm loadtest   (writes loadtest/results/)
   loadtest:

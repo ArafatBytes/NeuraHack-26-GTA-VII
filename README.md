@@ -114,7 +114,7 @@ Details: [`loadtest/README.md`](loadtest/README.md).
 - Structured JSON logs on stdout, one event per line (`api.started`, `ingest.*`, `db.*`, `scenario.replayed`, `case.*`, `chaos.*`, role failures), with PII redacted; the latest events on `GET /api/events` and the **Health** page.
 - `GET /metrics` in Prometheus format (requests and latency per route, ingest rows accepted and rejected, role runs and failures, queue recomputes and ranker, database state, chaos flags); `GET /api/metrics/summary` for the Health page.
 - `/api/health`: per-role status and latency, database state, data-pack check.
-- Prometheus + Grafana, optional: `docker compose --profile observability up -d`, then Grafana on http://localhost:3000 and Prometheus on http://localhost:9090 (configuration in `monitoring/`).
+- Prometheus + Grafana, optional: `docker compose --profile observability up -d`, then Grafana on http://localhost:8080/grafana/ (served by the web container, so on a server it shares the app's domain and HTTPS) and Prometheus on http://localhost:9090 (localhost only; configuration in `monitoring/`). On a server set `GRAFANA_ROOT_URL` and `GRAFANA_ADMIN_PASSWORD` in `.env`.
 
 ## Deploy on a VPS (Ubuntu)
 

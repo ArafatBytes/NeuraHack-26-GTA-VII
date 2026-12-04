@@ -34,7 +34,7 @@ Last updated: 2026-12-04 · Phases 0–8 on `main` (183 tests); post-merge revie
 | 6 | Grounded explanations EN/BN via OpenRouter | **Done** | `walkthroughs/PHASE_6_WALKTHROUGH.md` |
 | 7 | Chaos panel, observability, Prometheus/Grafana | **Done** | `walkthroughs/PHASE_7_WALKTHROUGH.md` |
 | 8 | Load test, docs, validation page (no CI workflow yet) | **Done** | `walkthroughs/PHASE_8_WALKTHROUGH.md` |
-| 9 | Contabo VPS deploy, demo rehearsal | Not started | — |
+| 9 | Contabo VPS deploy, demo rehearsal | In progress: Grafana served at `/grafana/` through the web container | `walkthroughs/PHASE_7_WALKTHROUGH.md` §5 |
 
 ## What exists now
 
@@ -175,6 +175,7 @@ Last updated: 2026-12-04 · Phases 0–8 on `main` (183 tests); post-merge revie
 | 2026-12-04 | Console page names in their own bar under the top bar (from 1024 px); header height kept in one CSS variable, `--header-h` | The top bar ran out of room for search and the status button; every sticky offset now follows the header |
 | 2026-12-04 | Console redesign on shared components, homepage left as it is apart from links into the console | Team asked for a console that matches the homepage and reads plainly |
 | 2026-12-04 | Next-step labels and report caveats use a colon, the brief's plain-text card keeps " - " | No dash as punctuation in operator text; the card format follows the brief |
+| 2026-12-04 | Grafana at `/grafana/` behind the web nginx (variable upstream, 503 text when off); Grafana and Prometheus ports bound to 127.0.0.1; admin password from `GRAFANA_ADMIN_PASSWORD` | One domain and certificate on the VPS; Docker port publishing bypasses the host firewall, so localhost binding is what keeps them private |
 
 ## Open items for the team
 

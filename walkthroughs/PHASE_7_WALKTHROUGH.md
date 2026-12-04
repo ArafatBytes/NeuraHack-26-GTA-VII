@@ -57,4 +57,17 @@ Without Supabase configured, the page says the platform is already memory-only. 
 `docker compose --profile observability up -d`, then open http://localhost:3000. The provisioned
 "Probaho API" dashboard shows request rate, latency and queue recomputes. ☐
 
+**Update 2026-12-04:** Grafana now opens at http://localhost:8080/grafana/, on the same address
+as the app, so after the server deploy it is at the app's own domain followed by `/grafana`. No
+second domain is needed.
+
+| What to look at | Expected | ✓ |
+|---|---|---|
+| Open `/grafana/` with Grafana on | The "Probaho API" dashboard is listed and opens without logging in (view only) | ☐ |
+| Open `/grafana/` with Grafana off | A short "Grafana is not running" message; the rest of the app works as normal | ☐ |
+| Log in to Grafana as admin with the old default password | Refused; only the password set for the server works | ☐ |
+
+Checked on 2026-12-04: all three behave as described. Prometheus's live reading of the app
+showed it as up, and Grafana's and Prometheus's own ports answer only on the machine itself.
+
 Tests: `pytest -q tests/test_observability.py` → all pass. ☐
