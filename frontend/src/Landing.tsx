@@ -3,7 +3,7 @@ import {
   Footprints, Headset, MapPin, Megaphone, MessagesSquare, Microscope, Receipt, Scale, ThermometerSun, WifiOff, type LucideIcon,
 } from 'lucide-react'
 import { motion } from 'motion/react'
-import { Component, lazy, Suspense, useState, type CSSProperties, type ReactNode } from 'react'
+import { Component, createContext, lazy, Suspense, useContext, useState, type CSSProperties, type ReactNode } from 'react'
 import { bn, noteFor, signed, upliftLevel, useJson, type MetricRow, type Overview, type OverviewDma } from './overview'
 import { BAND_LABEL, type Queue } from './console/queue'
 import { EASE, Em, Link, Mark, ThemeButton, tone, useHealth, useTheme, Wordmark } from './shared'
@@ -40,7 +40,15 @@ function Rise({ children, delay, className }: { children: ReactNode; delay: numb
 }
 
 
-function SectionHead({ index, label, title, children }: { index: string; label: string; title: ReactNode; children?: ReactNode }) {
+/** Text link to the console page that does what the section describes. */
+const ConsoleLink = ({ to, page }: { to: string; page: string }) => (
+  <Link to={to} className="mt-5 inline-flex items-center gap-1.5 text-[14.5px] font-semibold text-accent underline underline-offset-4 hover:text-ink">
+    Open {page} in the console
+    <ArrowUpRight className="size-4" />
+  </Link>
+)
+
+function SectionHead({ index, label, title, children, to, page }: { index: string; label: string; title: ReactNode; children?: ReactNode; to?: string; page?: string }) {
   return (
     <Reveal className="max-w-3xl">
       <p className="label flex items-center gap-3">
@@ -49,6 +57,7 @@ function SectionHead({ index, label, title, children }: { index: string; label: 
       </p>
       <h2 className="mt-6 text-[clamp(2.1rem,4.6vw,3.9rem)] leading-[1.02] font-semibold tracking-[-0.035em]">{title}</h2>
       {children && <p className="mt-6 max-w-xl text-[17px] leading-[1.7] text-ink/65">{children}</p>}
+      {to && page && <ConsoleLink to={to} page={page} />}
     </Reveal>
   )
 }
@@ -77,7 +86,20 @@ function Metric({ value, caption }: { value: string; caption: string }) {
 /** One more fact, pinned to the bottom of the visual. */
 const Foot = ({ children }: { children: ReactNode }) => <p className="mt-auto border-t border-ink/10 pt-3 font-mono text-[10.5px] leading-relaxed text-ink/60">{children}</p>
 
-const Waiting = () => <p className="py-6 text-center font-mono text-[11px] text-ink/50">waiting for the API…</p>
+/** True once the health check has failed: loading shapes give way to a plain statement. */
+const DownContext = createContext(false)
+
+/** Same silhouette as a loaded signal card: figure, chart, footnote. */
+function Waiting() {
+  if (useContext(DownContext)) return <p className="py-6 text-center font-mono text-[11.5px] text-ink/60">not available</p>
+  return (
+    <div className="space-y-3" aria-busy="true">
+      <div className="skeleton h-[30px] w-28 rounded-lg" />
+      <div className="skeleton h-24 w-full rounded-xl" />
+      <div className="skeleton h-3 w-2/3 rounded" />
+    </div>
+  )
+}
 
 function FlowViz({ d, rows }: { d?: OverviewDma; rows: MetricRow[] | null }) {
   const pts = (rows ?? []).filter((r) => r.source === 'starter' && r.night_flow_kl_h != null)
@@ -133,7 +155,7 @@ function PressureViz({ events }: { events?: Overview['pressure_events'] }) {
   const ongoing = events.filter((e) => !e.ts_end)
   return (
     <div className="flex flex-1 flex-col gap-2.5">
-      <Metric value={events.length ? `${events[0].pressure_kpa} kPa` : '—'} caption={`lowest reading · ${events.length} events on file`} />
+      <Metric value={events.length ? `${events[0].pressure_kpa} kPa` : 'none'} caption={`lowest reading · ${events.length} events on file`} />
       {events.map((e, i) => {
         const t = SEV_TONE[e.severity] ?? 'ink'
         return (
@@ -168,7 +190,7 @@ function OpsViz({ o }: { o: Overview | null }) {
   const max = Math.max(...rows.map((w) => w.sla_hours_remaining as number), 1)
   return (
     <div className="flex flex-1 flex-col gap-2.5">
-      <Metric value={oldest ? `${oldest.age_days} days` : '—'} caption={oldest ? `${oldest.wo_id} open · SLA hours left below` : 'no open work orders'} />
+      <Metric value={oldest ? `${oldest.age_days} days` : 'none'} caption={oldest ? `${oldest.wo_id} open · SLA hours left below` : 'no open work orders'} />
       {rows.map((w, i) => (
         <div key={w.wo_id} className="grid grid-cols-[62px_1fr_40px] items-center gap-2.5 font-mono text-[11px]">
           <span className={w.wo_id === oldest?.wo_id ? 'font-semibold text-ink' : 'text-ink/60'}>{w.wo_id}</span>
@@ -210,7 +232,7 @@ function VoiceViz({ d }: { d?: OverviewDma }) {
 
 const SIGNALS: { key: 'flow' | 'pressure' | 'ops' | 'voice'; name: string; text: string; tone: string; icon: LucideIcon; source: string }[] = [
   { key: 'flow', name: 'Night-flow drift', text: 'Overnight minimum flow creeping up against each DMA’s own 28-day baseline.', tone: 'flow', icon: ChartLine, source: 'dma_metrics.csv' },
-  { key: 'pressure', name: 'Pressure events', text: 'Low-pressure episodes — trusted only while the sensor feed is alive.', tone: 'pressure', icon: Gauge, source: 'pressure_events.csv' },
+  { key: 'pressure', name: 'Pressure events', text: 'Low-pressure episodes, trusted only while the sensor feed is alive.', tone: 'pressure', icon: Gauge, source: 'pressure_events.csv' },
   { key: 'ops', name: 'Ageing work orders', text: 'Suspected-leak tickets open for days while their SLA hours run out.', tone: 'ops', icon: ClipboardList, source: 'work_orders.csv' },
   { key: 'voice', name: 'Citizen reports', text: 'Bangla, English and Banglish complaints: duplicated, vague, sometimes viral.', tone: 'voice', icon: MessagesSquare, source: 'citizen_reports.csv' },
 ]
@@ -218,7 +240,7 @@ const SIGNALS: { key: 'flow' | 'pressure' | 'ops' | 'voice'; name: string; text:
 /* ---------- 02 intelligence ---------- */
 
 const ROLES: { icon: LucideIcon; name: string; tone: string; how: string[]; emits: string }[] = [
-  { icon: Activity, name: 'Temporal / NRW anomaly', tone: 'flow', how: ['Robust baseline', 'CUSUM drift', 'Isolation forest'], emits: 'Tells physical loss from a billing-batch artifact or a heat-demand surge.' },
+  { icon: Activity, name: 'Temporal / NRW anomaly', tone: 'flow', how: ['28-day baseline', 'CUSUM drift', 'Isolation forest'], emits: 'Tells physical loss from a billing-batch artifact or a heat-demand surge.' },
   { icon: Gauge, name: 'Hydraulic stress', tone: 'pressure', how: ['Pressure vs demand', 'Work-order age', 'SLA'], emits: 'Scores stress, and freezes its own vote when a sensor goes stale.' },
   { icon: MessagesSquare, name: 'Citizen-report NLP', tone: 'voice', how: ['Language detection', 'Dedup', 'Landmark → DMA'], emits: 'Counts independent voices, not reposts. Ambiguous places go to a human.' },
   { icon: Scale, name: 'Impact ranker', tone: 'ops', how: ['Multi-criteria score', 'Crew assignment'], emits: 'Weighs clinics, schools, population and the one crew that is free.' },
@@ -230,7 +252,7 @@ const RULES = [
   ['F6', 'Pressure feed stale', 'Degraded mode for that DMA only. Confidence capped. Rank frozen.'],
 ] as const
 
-const OUTPUTS = ['rank', 'confidence 0–1', 'review_required', 'next safe step', 'alternatives considered'] as const
+const OUTPUTS = ['rank', 'confidence 0 to 1', 'review_required', 'next safe step', 'alternatives considered'] as const
 
 /** Four streams flowing from the role cards into the fusion layer. Decorative; desktop only. */
 function Confluence() {
@@ -275,13 +297,28 @@ const BN_STEP: Record<string, string> = {
 }
 const BN_BAND = { high: 'বেশি', medium: 'মাঝারি', low: 'কম' } as const
 
+function PreviewSkeleton() {
+  if (useContext(DownContext)) return <Reveal className="card rounded-3xl p-8 text-center text-[14px] text-ink/60">The ranked queue is not available.</Reveal>
+  return (
+    <Reveal className="card rounded-3xl p-5 md:p-8">
+      <div aria-busy="true" className="space-y-3">
+        <div className="skeleton h-4 w-56 rounded" />
+        <div className="skeleton mt-6 h-14 w-full rounded-2xl" />
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="skeleton h-9 w-full rounded-xl" />
+        ))}
+      </div>
+    </Reveal>
+  )
+}
+
 /** The brief's section 8 card for the live rank-1 item: every line comes from GET /api/queue. */
 function PriorityPreview({ q }: { q: Queue | null }) {
   const [bnMode, setBn] = useState(false)
   const item = q?.items[0]
   const toggle = 'rounded-md px-3 py-1.5 text-[12.5px] font-medium transition-colors duration-200'
   if (!q || !item) {
-    return <Reveal className="card rounded-3xl p-8 text-center text-[14px] text-ink/55">Waiting for the API to compute the ranked queue…</Reveal>
+    return <PreviewSkeleton />
   }
   const c = item.evidence_card
   const band = BAND_LABEL[item.confidence_band]
@@ -394,10 +431,10 @@ export default function Landing() {
   const gulRows = useJson<MetricRow[]>(`/api/dmas/${PREVIEW_DMA}/metrics`, version)
   const byId = (id: string) => o?.dmas.find((d) => d.dma_id === id)
   const heroDmas = o?.dmas.map((d) => ({ id: d.dma_id, name: d.name, lat: d.centroid_lat, lon: d.centroid_lon, risk: upliftLevel(d.latest?.night_flow_uplift_pct), note: noteFor(d) }))
-  const stats: [string, string, string][] = [
-    [health ? String(health.data_pack.dmas) : '—', 'DMAs under watch', 'flow'],
-    ['4 + 1', 'intelligence roles, one fusion policy', 'pressure'],
-    [health ? String(health.data_pack.scenarios) : '—', 'replayable failure scenarios', 'ops'],
+  const stats: [string | null, string, string][] = [
+    [health ? String(health.data_pack.dmas) : null, 'DMAs under watch', 'flow'],
+    [health?.roles ? `${health.roles.length} + 1` : null, 'intelligence roles, one fusion policy', 'pressure'],
+    [health ? String(health.data_pack.scenarios) : null, 'replayable failure scenarios', 'ops'],
     ['BN · EN', 'and Banglish citizen reports', 'voice'],
   ]
   const viz = {
@@ -412,7 +449,7 @@ export default function Landing() {
   const dot = <span className={`size-2 rounded-full ${online ? 'animate-pulse-dot' : ''}`} style={{ background: dotColor, boxShadow: online ? `0 0 0 0 ${dotColor}` : undefined }} />
 
   return (
-    <>
+    <DownContext.Provider value={down}>
       <div className="grain" aria-hidden="true" />
 
       <header className="fixed inset-x-0 top-0 z-50 px-4 pt-4 md:px-8">
@@ -426,12 +463,12 @@ export default function Landing() {
             ))}
           </div>
           <div className="flex items-center gap-2">
-            <a href="#status" className="flex h-10 items-center gap-2.5 rounded-xl border border-ink/10 px-3.5 text-[13px] font-medium text-ink/80 transition-colors duration-200 hover:border-ink/25 hover:text-ink">
+            <a href="#status" aria-label={statusText} className="flex h-10 items-center gap-2.5 rounded-xl border border-ink/10 px-3 text-[13px] font-medium text-ink/80 transition-colors duration-200 hover:border-ink/25 hover:text-ink sm:px-3.5">
               {dot}
-              {statusText}
+              <span className="hidden sm:inline">{statusText}</span>
             </a>
             <ThemeButton theme={theme} toggle={toggle} />
-            <Link to="/app/ingest" aria-label="Open console" className="bg-brand flex h-10 items-center gap-2 rounded-xl px-3 text-[13.5px] font-semibold shadow-[0_10px_24px_-12px_var(--color-accent)] transition-transform duration-200 hover:-translate-y-0.5 sm:px-4">
+            <Link to="/app/command" aria-label="Open console" className="bg-brand flex h-10 items-center gap-2 rounded-xl px-3 text-[13.5px] font-semibold shadow-[0_10px_24px_-12px_var(--color-accent)] transition-transform duration-200 hover:-translate-y-0.5 sm:px-4">
               <span className="hidden sm:inline">Open console</span>
               <ArrowUpRight className="size-4" />
             </Link>
@@ -467,7 +504,7 @@ export default function Landing() {
             </Rise>
             <Rise delay={0.42}>
               <p className="mt-6 max-w-[31rem] text-[17.5px] leading-[1.65] text-ink/70">
-                Probaho fuses night-flow drift, pressure stress and citizen reports into one ranked, explained queue — and tells the control room how sure it is before the only free crew rolls out.
+                Probaho fuses night-flow drift, pressure stress and citizen reports into one ranked, explained queue, and tells the control room how sure it is before the only free crew rolls out.
               </p>
             </Rise>
             <Rise delay={0.56} className="pointer-events-auto mt-8 flex flex-wrap gap-3">
@@ -487,7 +524,7 @@ export default function Landing() {
               {stats.map(([n, l, t]) => (
                 <div key={l} style={tone(t)}>
                   <p className="font-display text-[30px] leading-none font-semibold tracking-[-0.03em] tabular-nums" style={{ color: 'var(--tone)' }}>
-                    {n}
+                    {n ?? (down ? <span className="font-sans text-[15px] font-medium text-ink/60">not available</span> : <span className="skeleton block h-[30px] w-14 rounded-lg" />)}
                   </p>
                   <p className="mt-2 text-[13.5px] text-ink/60">{l}</p>
                 </div>
@@ -515,13 +552,15 @@ export default function Landing() {
           <SectionHead
             index="01"
             label="The night shift"
+            to="/app/ingest"
+            page="signals"
             title={
               <>
                 Four signals. All of them <Em>imperfect.</Em> One crew.
               </>
             }
           >
-            A city loses water before it is ever billed. Tonight complaints climb in one ward, night flow has drifted for a week in another, a billing batch has thrown a third off its readings — and a single acoustic crew is free.
+            A city loses water before it is ever billed. Tonight complaints climb in one ward, night flow has drifted for a week in another, a billing batch has thrown a third off its readings. A single acoustic crew is free.
           </SectionHead>
           <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {SIGNALS.map((s, i) => (
@@ -548,13 +587,15 @@ export default function Landing() {
           <SectionHead
             index="02"
             label="Intelligence and fusion"
+            to="/app/intelligence"
+            page="intelligence"
             title={
               <>
                 Four roles argue. One policy <Em>decides.</Em>
               </>
             }
           >
-            Each role scores a DMA on its own evidence and reports its own confidence. A dedicated fusion layer weighs them, resolves the disagreements with named rules, and emits a rank, a confidence and — when it should — review_required.
+            Each role scores a DMA on its own evidence and reports its own confidence. A dedicated fusion layer weighs them, resolves the disagreements with named rules, and emits a rank, a confidence and, when it should, review_required.
           </SectionHead>
 
           <div className="mt-14 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
@@ -649,6 +690,8 @@ export default function Landing() {
           <SectionHead
             index="04"
             label="Scenario replay"
+            to="/app/scenarios"
+            page="scenarios"
             title={
               <>
                 Rehearsed for the nights that go <Em>wrong.</Em>
@@ -685,6 +728,8 @@ export default function Landing() {
           <SectionHead
             index="05"
             label="Case workflow"
+            to="/app/cases"
+            page="cases"
             title={
               <>
                 The platform recommends. A person <Em>owns it.</Em>
@@ -720,7 +765,7 @@ export default function Landing() {
             </ol>
             <p className="mt-6 border-t border-ink/[0.08] pt-5 text-[13.5px] text-ink/55">
               <span className="bg-brand mr-2 inline-block size-2.5 rounded-full align-middle" />
-              Steps 1–3 are the platform’s. From step 4 on, a named person acts and the audit trail records it.
+              Steps 1 to 3 are the platform’s. From step 4 on, a named person acts and the audit trail records it.
             </p>
           </Reveal>
 
@@ -740,13 +785,15 @@ export default function Landing() {
             <SectionHead
               index="06"
               label="Deploy and observe"
+              to="/app/health"
+              page="status"
               title={
                 <>
                   One command. Then it tells you how it’s <Em>doing.</Em>
                 </>
               }
             >
-              The whole platform starts from Docker Compose and reports its own health. The terminal beside this text is not a picture: its last block is this page asking the running API right now.
+              The whole platform starts from Docker Compose and reports its own health. The last block in the terminal is the response this page got from the running API.
             </SectionHead>
 
             {/* a terminal stays dark in both themes */}
@@ -755,7 +802,7 @@ export default function Landing() {
                 <span className="size-3 rounded-full bg-[#ff6257]" />
                 <span className="size-3 rounded-full bg-[#ffb23e]" />
                 <span className="size-3 rounded-full bg-[#3ddc97]" />
-                <span className="ml-3 font-mono text-[12px] text-white/45">probaho — control room</span>
+                <span className="ml-3 font-mono text-[12px] text-white/45">probaho: control room</span>
                 <span className="ml-auto flex items-center gap-2 font-mono text-[12px]" style={{ color: online ? '#3ddc97' : down ? '#ff6257' : '#9fb3c8' }}>
                   <span className="size-2 rounded-full bg-current" />
                   {statusText}
@@ -774,12 +821,49 @@ export default function Landing() {
                     {'\n}'}
                   </>
                 ) : (
-                  <span className="text-white/45">{down ? 'curl: (7) could not reach the API' : 'waiting for the API…'}</span>
+                  down ? (
+                  <span className="text-white/60">curl: (7) could not reach the API</span>
+                ) : (
+                  <span className="block space-y-2.5 py-1.5" aria-busy="true">
+                    {['w-3', 'w-56', 'w-44', 'w-52', 'w-72', 'w-3'].map((w, i) => (
+                      <span key={i} className={`block h-3 animate-pulse rounded bg-white/10 ${w}`} />
+                    ))}
+                  </span>
+                )
                 )}
               </pre>
             </Reveal>
           </div>
         </Section>
+
+        {/* ---------- closing band ---------- */}
+        <div className="mx-auto max-w-[1320px] px-5 pt-16 pb-10 md:px-12 md:pt-24">
+          <Reveal className="bg-brand rounded-[28px] p-[1.5px] shadow-[0_30px_60px_-30px_var(--color-accent)]">
+            <div className="flex flex-wrap items-center justify-between gap-6 rounded-[26.5px] bg-surface p-6 text-ink md:p-9">
+              <div className="max-w-xl">
+                <h2 className="text-[26px] leading-tight font-semibold tracking-[-0.025em] md:text-[30px]">Open the console</h2>
+                <p className="mt-2 text-[15px] leading-relaxed text-ink/65">The command center shows the ranked queue from the data above. Cases, scenario replays and system status are one click from there.</p>
+                <div className="mt-4 flex flex-wrap gap-x-6">
+                  {[
+                    ['/app/cases', 'Review cases'],
+                    ['/app/scenarios', 'Replay a scenario'],
+                    ['/app/health', 'Check system status'],
+                  ].map(([to, label]) => (
+                    <Link key={to} to={to} className="inline-flex h-10 items-center text-[14.5px] font-semibold text-accent underline underline-offset-4 hover:text-ink">
+                      {label}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+              <Link to="/app/command" className="group bg-brand flex h-13 items-center gap-3 rounded-xl pr-2.5 pl-6 text-[15px] font-semibold shadow-[0_14px_30px_-10px_var(--color-accent)] transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.97]">
+                Open the command center
+                <span className="grid size-8 place-items-center rounded-lg bg-white/20 transition-transform duration-300 group-hover:translate-x-0.5">
+                  <ArrowRight className="size-4" />
+                </span>
+              </Link>
+            </div>
+          </Reveal>
+        </div>
       </main>
 
       <footer className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-4 px-5 py-10 text-[13.5px] text-ink/55 md:px-12">
@@ -791,6 +875,6 @@ export default function Landing() {
         </p>
         <p>Built for NSUCEC NeuraHack 2026. All data is synthetic; nothing here maps to real utility assets.</p>
       </footer>
-    </>
+    </DownContext.Provider>
   )
 }

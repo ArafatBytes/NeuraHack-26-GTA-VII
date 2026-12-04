@@ -1,8 +1,9 @@
-import { ClipboardCheck, FolderOpen, Loader2, ShieldAlert } from 'lucide-react'
+import { ArrowUpRight, ClipboardCheck, FolderOpen, ShieldAlert, UserRound } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link } from '../shared'
+import { Link, tone } from '../shared'
 import { ago, useApi } from './api'
 import type { QueueItem } from './queue'
+import { Badge, Button, ErrorNote, Segmented, Skeleton, toast } from './ui'
 
 /* ---------- shared case types and helpers (CasesPage imports these) ---------- */
 
@@ -65,17 +66,16 @@ export type CaseList = { clock: { now: string | null; local: string | null }; to
 
 export const ROLES: Role[] = ['coordinator', 'crew_lead', 'nrw_analyst']
 export const ROLE_LABEL: Record<Role, string> = { coordinator: 'Coordinator', crew_lead: 'Crew lead', nrw_analyst: 'NRW analyst' }
+/** What each role may do, as the server enforces it. */
+export const ROLE_CAN: Record<Role, string> = {
+  coordinator: 'opens, assigns, escalates, closes and reopens cases',
+  crew_lead: 'acknowledges, starts and resolves assigned cases',
+  nrw_analyst: 'marks a case as a false positive',
+}
 const ROLE_DEFAULT_NAME: Record<Role, string> = { coordinator: 'Coordinator on duty', crew_lead: 'Crew lead on shift', nrw_analyst: 'NRW analyst' }
 export const STATUS_LABEL: Record<CaseStatus, string> = { open: 'Open', assigned: 'Assigned', acknowledged: 'Acknowledged', in_progress: 'In progress', resolved: 'Resolved', escalated: 'Escalated', false_positive: 'False positive' }
-export const STATUS_COLOR: Record<CaseStatus, string> = {
-  open: 'var(--color-flow)',
-  assigned: 'var(--color-voice)',
-  acknowledged: 'var(--color-pressure)',
-  in_progress: 'var(--color-ops)',
-  resolved: 'var(--color-ok)',
-  escalated: 'var(--color-crit)',
-  false_positive: 'var(--color-ink)',
-}
+export const STATUS_TONE: Record<CaseStatus, string> = { open: 'flow', assigned: 'voice', acknowledged: 'pressure', in_progress: 'ops', resolved: 'ok', escalated: 'crit', false_positive: 'ink' }
+export const STATUS_COLOR = Object.fromEntries(Object.entries(STATUS_TONE).map(([k, t]) => [k, `var(--color-${t})`])) as Record<CaseStatus, string>
 export const ACTIVE: CaseStatus[] = ['open', 'assigned', 'acknowledged', 'in_progress', 'escalated']
 export const ACTION_LABEL: Record<string, string> = {
   open: 'Open case',
@@ -155,62 +155,56 @@ export async function postJson<T>(path: string, body: unknown): Promise<T> {
   return r.json()
 }
 
-export function StatusPill({ status }: { status: CaseStatus }) {
-  const c = STATUS_COLOR[status]
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap" style={{ color: 'var(--color-ink)', background: `color-mix(in srgb, ${c} 15%, transparent)`, border: `1px solid color-mix(in srgb, ${c} 40%, transparent)` }}>
-      <span className="size-1.5 rounded-full" style={{ background: c }} />
-      {STATUS_LABEL[status]}
-    </span>
-  )
-}
+/** Input styling shared by the case forms. */
+export const FIELD = 'h-10 w-full rounded-xl border border-ink/12 bg-surface px-3 text-[14px] text-ink transition-colors duration-200 hover:border-ink/25 focus-visible:border-accent'
 
+export const StatusPill = ({ status }: { status: CaseStatus }) => (
+  <Badge tone={STATUS_TONE[status]} dot>
+    {STATUS_LABEL[status]}
+  </Badge>
+)
+
+/** Role buttons, the name that goes into the audit trail, and what the chosen role is allowed to do. */
 export function RoleSwitcher({ acting }: { acting: ReturnType<typeof useActing> }) {
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <div className="flex rounded-xl border border-ink/10 bg-ink/[0.03] p-0.5" role="group" aria-label="Acting role">
-        {ROLES.map((r) => (
-          <button
-            key={r}
-            type="button"
-            aria-pressed={acting.role === r}
-            onClick={() => acting.setRole(r)}
-            className={`h-9 rounded-lg px-3 text-[13px] font-semibold transition-colors duration-200 ${acting.role === r ? 'bg-surface text-accent shadow-sm' : 'text-ink/60 hover:text-ink'}`}
-          >
-            {ROLE_LABEL[r]}
-          </button>
-        ))}
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <Segmented label="Acting role" value={acting.role} onChange={acting.setRole} options={ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))} />
+        <label className="flex w-full flex-col items-start gap-1.5 text-[13px] text-ink/65 sm:w-auto sm:flex-row sm:items-center sm:gap-2.5">
+          <span className="flex shrink-0 items-center gap-1.5">
+            <UserRound className="size-3.5" />
+            Name in the audit trail
+          </span>
+          <input value={acting.rawActor} onChange={(e) => acting.setActor(e.target.value)} maxLength={80} className={`${FIELD} sm:w-52`} />
+        </label>
       </div>
-      <label className="flex items-center gap-2 text-[12.5px] text-ink/60">
-        Acting as
-        <input
-          value={acting.rawActor}
-          onChange={(e) => acting.setActor(e.target.value)}
-          maxLength={80}
-          aria-label="Your name for the audit trail"
-          className="h-9 w-48 rounded-lg border border-ink/12 bg-surface px-2.5 text-[13px] text-ink"
-        />
-      </label>
+      <p className="text-[13.5px] leading-relaxed text-ink/65" aria-live="polite">
+        <b className="font-semibold text-ink">{ROLE_LABEL[acting.role]}</b> {ROLE_CAN[acting.role]}. Every role can add a note.
+      </p>
     </div>
   )
 }
 
+/** Required before a case on a low-confidence item goes ahead: the person confirms they read the evidence. */
 export function ReviewAck({ checked, onChange, reasons }: { checked: boolean; onChange: (v: boolean) => void; reasons: string[] }) {
   return (
-    <label className="flex items-start gap-2.5 rounded-xl p-3 text-[13px]" style={{ background: 'color-mix(in srgb, var(--color-warn) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--color-warn) 35%, transparent)' }}>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-accent)]" />
+    <label className="flex cursor-pointer items-start gap-3 rounded-2xl p-3.5 text-[13.5px] leading-relaxed" style={{ background: 'color-mix(in srgb, var(--color-warn) 9%, transparent)', border: '1px solid color-mix(in srgb, var(--color-warn) 32%, transparent)' }}>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-1 size-4 shrink-0 accent-[var(--color-accent)]" />
       <span>
-        <b className="flex items-center gap-1.5">
-          <ShieldAlert className="size-3.5 text-warn" />
-          Human review required
+        <b className="flex items-center gap-1.5 font-semibold">
+          <ShieldAlert className="size-4 text-warn" />
+          Review required
         </b>
-        <span className="mt-0.5 block text-ink/70">
-          {reasons.length ? `${reasons.join('; ')}. ` : 'Low confidence. '}I have reviewed the evidence and I decide to proceed. Nothing is dispatched automatically.
+        <span className="mt-1 block text-ink/70">
+          {reasons.length ? `${reasons.join('; ')}.` : 'Confidence is below 50%.'} Tick this box to confirm you have read the evidence and decide to go ahead. Until then the case cannot proceed. Nothing is dispatched automatically.
         </span>
       </span>
     </label>
   )
 }
+
+/** The first working step the acting role can take (not a note or a reopen), for a "your action" hint. */
+export const nextFor = (c: Case, role: Role) => c.available_actions[role].find((a) => a !== 'note' && a !== 'reopen')
 
 /* ---------- the evidence-drawer component: the DMA's case, or a button to open one ---------- */
 
@@ -226,75 +220,92 @@ export default function CaseActions({ dmaId, item, compact, onChanged }: { dmaId
 
   const needsAck = item.review_required || item.confidence < 0.5
   const current = data?.cases.find((c) => ACTIVE.includes(c.status)) ?? null
+  const isCoordinator = acting.role === 'coordinator'
 
   const open = async () => {
     setBusy(true)
     setErr(null)
     try {
-      await postJson('/api/cases', { dma_id: dmaId, actor_role: acting.role, actor: acting.actor, note: note.trim() || null, review_acknowledged: ack })
+      const c = await postJson<Case>('/api/cases', { dma_id: dmaId, actor_role: acting.role, actor: acting.actor, note: note.trim() || null, review_acknowledged: ack })
+      toast(`Case ${c.case_id} opened for ${dmaId}`)
       setRev((n) => n + 1)
       onChanged?.()
       setNote('')
       setAck(false)
     } catch (e) {
       setErr((e as Error).message)
+      toast(`Case not opened: ${(e as Error).message}`, 'crit')
     } finally {
       setBusy(false)
     }
   }
 
   let body: ReactNode
-  if (error) body = <p className="text-[13px] text-ink/60">Cases could not be loaded ({error}).</p>
-  else if (!data) body = <p className="flex items-center gap-2 text-[13px] text-ink/55"><Loader2 className="size-3.5 animate-spin" /> Loading case</p>
-  else if (current)
+  if (error) body = <ErrorNote title="Cases could not be loaded" detail={error}>The page asks again every few seconds.</ErrorNote>
+  else if (!data) body = <Skeleton className={compact ? 'h-11 w-36' : 'h-24 w-full'} />
+  else if (current) {
+    const mine = nextFor(current, acting.role)
     body = (
-      <div className="space-y-2 text-[13px]">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="space-y-3 text-[13.5px]">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Link to={`/app/cases?case=${current.case_id}`} className="font-mono text-[13px] font-semibold text-accent hover:underline">{current.case_id}</Link>
           <StatusPill status={current.status} />
-          <span className="text-ink/50">opened {ago(current.created_at)}</span>
+          <span className="text-[12.5px] text-ink/60">opened {ago(current.created_at)}</span>
         </div>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-          <dt className="text-ink/50">Owner</dt>
-          <dd className="font-medium">{current.owner} <span className="text-ink/50">({current.owner_role.replace('_', ' ')})</span></dd>
-          <dt className="text-ink/50">Sent to</dt>
-          <dd className="font-medium">{current.sent_to ?? 'Not sent yet: a coordinator assigns it'}</dd>
-          <dt className="text-ink/50">Next step</dt>
-          <dd>{current.next_step ?? '—'}</dd>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
+          <dt className="text-ink/60">Owner</dt>
+          <dd className="font-medium">{current.owner} <span className="font-normal text-ink/60">({ROLE_LABEL[current.owner_role]})</span></dd>
+          <dt className="text-ink/60">Sent to</dt>
+          <dd className="font-medium">{current.sent_to ?? 'Not sent yet, a coordinator assigns it'}</dd>
+          <dt className="text-ink/60">Next step</dt>
+          <dd>{current.next_step ?? 'not set'}</dd>
         </dl>
-        <Link to={`/app/cases?case=${current.case_id}`} className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-accent hover:underline">
-          <ClipboardCheck className="size-3.5" /> Open in Cases to act and see the audit trail
+        {mine && (
+          <p className="text-[13px] text-ink/70">
+            As {ROLE_LABEL[acting.role].toLowerCase()} you can <b className="font-semibold text-ink">{ACTION_LABEL[mine].toLowerCase()}</b>.
+          </p>
+        )}
+        <Link to={`/app/cases?case=${current.case_id}`} className="inline-flex h-10 items-center gap-1.5 text-[13px] font-semibold text-accent hover:underline">
+          <ArrowUpRight className="size-4" /> Open in Cases to act and read the audit trail
         </Link>
       </div>
     )
-  else if (acting.role !== 'coordinator')
+  } else
     body = (
-      <p className="text-[13px] text-ink/65">
-        {compact ? 'Only a coordinator opens cases.' : 'No case yet. Only a coordinator opens cases.'}{' '}
-        <button type="button" onClick={() => acting.setRole('coordinator')} className="font-semibold text-accent hover:underline">Switch to Coordinator</button>
-      </p>
-    )
-  else
-    body = (
-      <div className="space-y-2.5">
-        {!compact && <p className="text-[13px] text-ink/65">No case for this DMA. A coordinator opens one after reading the evidence; the platform never does it on its own.</p>}
-        {needsAck && <ReviewAck checked={ack} onChange={setAck} reasons={item.review_reasons} />}
-        {!compact && <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder="Optional note for the audit trail" aria-label="Note" className="h-9 w-full rounded-lg border border-ink/12 bg-surface px-2.5 text-[13px]" />}
-        <button type="button" onClick={open} disabled={busy || (needsAck && !ack)} className="bg-brand flex h-10 items-center gap-2 rounded-xl px-4 text-[13.5px] font-semibold transition duration-200 hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-55">
-          {busy ? <Loader2 className="size-4 animate-spin" /> : <FolderOpen className="size-4" />}
-          Open case
-        </button>
-        {err && <p role="alert" className="text-[12.5px] text-crit">{err}</p>}
+      <div className="space-y-3">
+        {!compact && <p className="text-[13.5px] leading-relaxed text-ink/65">No case for this DMA. A coordinator opens one after reading the evidence. The platform never opens one by itself.</p>}
+        {isCoordinator && needsAck && <ReviewAck checked={ack} onChange={setAck} reasons={item.review_reasons} />}
+        {isCoordinator && !compact && (
+          <label className="block text-[13px] text-ink/65">
+            Note for the audit trail (optional)
+            <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} className={`${FIELD} mt-1`} />
+          </label>
+        )}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button variant="primary" icon={FolderOpen} busy={busy} onClick={open} disabled={!isCoordinator || (needsAck && !ack)}>
+            Open case
+          </Button>
+          {!isCoordinator && (
+            <>
+              <span className="text-[13px] text-ink/65">Only a coordinator opens cases.</span>
+              <button type="button" onClick={() => acting.setRole('coordinator')} className="inline-flex h-10 items-center text-[13px] font-semibold text-accent hover:underline">Switch to Coordinator</button>
+            </>
+          )}
+          {isCoordinator && needsAck && !ack && <span className="text-[13px] text-ink/65">Tick the review box to open this case.</span>}
+        </div>
+        {err && <ErrorNote title="Case not opened" detail={err} />}
       </div>
     )
 
+  if (compact) return <div>{body}</div>
   return (
-    <div className={compact ? '' : 'card rounded-2xl p-4'}>
-      {!compact && (
-        <p className="label mb-2.5 flex items-center gap-2">
-          <ClipboardCheck className="size-3.5" /> Case
-        </p>
-      )}
+    <div className="card rounded-2xl p-4" style={tone('accent')}>
+      <p className="label mb-3 flex items-center gap-2.5">
+        <span className="chip-icon size-7 rounded-lg">
+          <ClipboardCheck className="size-3.5" />
+        </span>
+        Case
+      </p>
       {body}
     </div>
   )

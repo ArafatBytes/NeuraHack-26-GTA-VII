@@ -30,6 +30,7 @@
   --animate-marquee: marquee 38s linear infinite;
   --animate-dash: dash 1.4s linear infinite;
   --animate-pulse-dot: pulse-dot 2s ease-in-out infinite;
+  --animate-shimmer: shimmer 1.5s linear infinite;
 
   @keyframes marquee {
     to {
@@ -44,6 +45,11 @@
   @keyframes pulse-dot {
     50% {
       box-shadow: 0 0 0 6px transparent;
+    }
+  }
+  @keyframes shimmer {
+    to {
+      background-position: -200% 0;
     }
   }
 }
@@ -249,6 +255,107 @@ h3 {
   pointer-events: none;
   opacity: var(--grain);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------- console ---------- */
+
+/* In a layer, so a Tailwind utility on the same element still wins. */
+@layer components {
+  /* soft colour wash behind the top of every console page: the landing hero's sky, without the city */
+  .aurora {
+    background:
+      radial-gradient(58% 60% at 10% 0%, color-mix(in srgb, var(--color-accent) 17%, transparent), transparent 72%),
+      radial-gradient(44% 56% at 90% 2%, color-mix(in srgb, var(--color-accent2) 18%, transparent), transparent 72%),
+      radial-gradient(30% 42% at 56% 0%, color-mix(in srgb, var(--color-voice) 9%, transparent), transparent 72%);
+    mask-image: linear-gradient(to bottom, #000 35%, transparent);
+    -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent);
+  }
+
+  /* the selected card in a list */
+  .card-on {
+    border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 14%, transparent), var(--card-shadow-hover);
+  }
+
+  /* loading placeholder with the shape of what is coming; never a stand-in value */
+  .skeleton {
+    background: linear-gradient(100deg, color-mix(in srgb, var(--color-ink) 6%, transparent) 40%, color-mix(in srgb, var(--color-ink) 12%, transparent) 50%, color-mix(in srgb, var(--color-ink) 6%, transparent) 60%);
+    background-size: 200% 100%;
+    animation: var(--animate-shimmer);
+  }
+
+  .scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-ink) 22%, transparent) transparent;
+  }
+
+  .kbd {
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.5rem;
+    height: 1.4rem;
+    padding: 0 0.35rem;
+    border-radius: 6px;
+    border: 1px solid color-mix(in srgb, var(--color-ink) 16%, transparent);
+    background: color-mix(in srgb, var(--color-ink) 5%, transparent);
+    font: 500 11px/1 var(--font-mono);
+    color: color-mix(in srgb, var(--color-ink) 70%, transparent);
+  }
+
+  /* Small hint on hover or keyboard focus: <button data-tip="Text">. Add aria-label when the control has no text.
+     An overflow-hidden or scrolling parent clips it, so inside those use a visible caption instead. */
+  [data-tip] {
+    position: relative;
+  }
+  [data-tip]::after {
+    content: attr(data-tip);
+    position: absolute;
+    z-index: 70;
+    left: 50%;
+    bottom: calc(100% + 8px);
+    translate: -50% 4px;
+    width: max-content;
+    max-width: 17rem;
+    padding: 6px 10px;
+    border-radius: 9px;
+    background: var(--color-ink);
+    color: var(--color-bg);
+    font: 500 12px/1.45 var(--font-sans);
+    letter-spacing: 0;
+    text-transform: none;
+    text-align: left;
+    white-space: normal;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease, translate 0.15s ease;
+  }
+  [data-tip]:hover::after,
+  [data-tip]:focus-visible::after {
+    opacity: 1;
+    translate: -50% 0;
+    transition-delay: 0.3s;
+  }
+  [data-tip][data-tip-side="bottom"]::after {
+    bottom: auto;
+    top: calc(100% + 8px);
+  }
+  [data-tip][data-tip-align="end"]::after {
+    left: auto;
+    right: 0;
+    translate: 0 4px;
+  }
+  [data-tip][data-tip-align="end"]:hover::after,
+  [data-tip][data-tip-align="end"]:focus-visible::after {
+    translate: 0 0;
+  }
+  [data-tip][data-tip-align="start"]::after {
+    left: 0;
+    translate: 0 4px;
+  }
+  [data-tip][data-tip-align="start"]:hover::after,
+  [data-tip][data-tip-align="start"]:focus-visible::after {
+    translate: 0 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

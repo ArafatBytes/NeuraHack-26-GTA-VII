@@ -1,32 +1,41 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Component, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { ArrowUp, MapPinOff } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { Component, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import * as THREE from 'three'
+import { EASE } from '../shared'
 import type { Dma } from './api'
-import { BAND_COLOR, BAND_LABEL, f2, shortId, type Band, type QueueItem } from './queue'
+import { BAND_COLOR, BAND_LABEL, f2, human, shortId, type Band, type QueueItem } from './queue'
+import { EmptyState, Skeleton } from './ui'
 
 /**
- * 2.5D map of the queue. Everything drawn is data: each DMA's polygon from /api/dmas, extruded by its
- * priority and coloured by its confidence band, and each critical site as a pin. There are no map
- * tiles. Positions are projected from lon/lat to metres around the centre of the area (equirectangular,
- * exact enough over ~20 km). The one visual liberty: a DMA is about 550 m wide against a 20 km map, so
- * every footprint is enlarged by the same factor about its own centroid, as far as neighbours stay apart
- * (the factor is reported in the caption).
+ * 2.5D map of the queue. Everything drawn as data is data: each DMA's polygon from /api/dmas, extruded by its
+ * priority and coloured by its confidence band, and each critical site as a pin. The ground plate, soft shadows
+ * and grid are neutral scenery: the grid is a scale (one line per 2 km), the plate has no streets or buildings.
+ * Positions are projected from lon/lat to metres around the centre of the area (equirectangular, exact enough
+ * over ~20 km). The one visual liberty: a DMA is about 550 m wide against a 20 km map, so every footprint is
+ * enlarged by the same factor about its own centroid, as far as neighbours stay apart (the factor is in the caption).
  */
 
 /* ---------- geometry (shared by the 3D scene and the 2D fallback) ---------- */
 
 const R_EARTH = 6_371_008.8
 const SCENE = 12 // the longer side of the map spans this many scene units
-const FOOTPRINT = 0.11 // an enlarged footprint should span about this share of the map's longer side...
-const GAP = 0.15 // ...unless that makes neighbours overlap: then shrink until this share of a footprint separates them
+const FOOTPRINT = 0.14 // an enlarged footprint should span about this share of the map's longer side...
+const GAP = 0.08 // ...unless that makes neighbours overlap: then shrink until this share of a footprint separates them
 const HEIGHT = 2.2 // scene units of extrusion at priority 1.0
 const MIN_HEIGHT = 0.12 // so a DMA with priority 0 is still a visible slab
+const LIFT = 0.14 // how far the selected DMA rises off the plate
+const PIN = 0.62 // pin stem plus head, above the roof
+const MARGIN = 0.9 // plate border around the outermost footprint
 const GRID_M = 2_000
 
 type Pt = [number, number] // [east, north] in scene units
 type Site = { id: string; name: string; type: string; at: Pt }
 type Area = { item: QueueItem; ring: Pt[]; at: Pt; generated: boolean; sites: Site[] }
 type Geo = { areas: Area[]; w: number; h: number; k: number; unitM: number; generated: number }
+
+const heightOf = (priority: number) => MIN_HEIGHT + Math.max(0, Math.min(1, priority)) * HEIGHT
 
 function buildGeo(items: QueueItem[], dmas: Dma[]): Geo | null {
   const byId = new Map(dmas.map((d) => [d.dma_id, d]))
@@ -73,14 +82,16 @@ function buildGeo(items: QueueItem[], dmas: Dma[]): Geo | null {
       sites: d.critical_sites.map((s) => ({ id: s.site_id, name: s.name, type: s.site_type, at: rel(s.lon, s.lat) })),
     }
   })
+  // centre the drawing on the middle of its bounding box
   const xs = areas.flatMap((a) => a.ring.map((p) => a.at[0] + p[0]))
   const ys = areas.flatMap((a) => a.ring.map((p) => a.at[1] + p[1]))
-  const w = Math.max(...xs) - Math.min(...xs)
-  const h = Math.max(...ys) - Math.min(...ys)
-  return { areas, w, h, k, unitM, generated: areas.filter((a) => a.generated).length }
+  const cx = (Math.max(...xs) + Math.min(...xs)) / 2
+  const cy = (Math.max(...ys) + Math.min(...ys)) / 2
+  for (const a of areas) a.at = [a.at[0] - cx, a.at[1] - cy]
+  return { areas, w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys), k, unitM, generated: areas.filter((a) => a.generated).length }
 }
 
-const heightOf = (priority: number) => MIN_HEIGHT + Math.max(0, Math.min(1, priority)) * HEIGHT
+const tagText = (it: QueueItem) => `Rank ${it.rank}, ${it.dma_id}, ${it.name}, priority ${f2(it.priority)}, ${BAND_LABEL[it.confidence_band].toLowerCase()} confidence ${f2(it.confidence)}`
 
 /* ---------- theme ---------- */
 
@@ -99,14 +110,16 @@ function useDark() {
 function readTokens(dark: boolean) {
   const cs = getComputedStyle(document.documentElement)
   const v = (n: string) => cs.getPropertyValue(n).trim()
+  const accent = v('--color-accent')
   return {
     dark,
     band: { high: v('--band-high'), medium: v('--band-medium'), low: v('--band-low') } as Record<Band, string>,
-    accent: v('--color-accent'),
+    accent,
     ink: v('--color-ink'),
     panel: v('--color-panel'),
-    surface: v('--color-surface'),
     crit: v('--color-crit'),
+    // neutral ground: the card colour with a little of the accent in it
+    plate: new THREE.Color(v('--color-surface')).lerp(new THREE.Color(accent), dark ? 0.06 : 0.11),
   }
 }
 
@@ -125,43 +138,53 @@ function webglAvailable() {
 
 type Tokens = ReturnType<typeof readTokens>
 type Hover = { kind: 'dma'; id: string } | { kind: 'site'; id: string; dma: string } | null
+const activeDma = (h: Hover) => (h ? (h.kind === 'dma' ? h.id : h.dma) : null)
 
-/** One DMA: an extruded polygon that grows to its priority, with its critical-site pins standing on top. */
-function Prism({ area, selected, hovered, tokens, onSelect, onHover, heights }: { area: Area; selected: boolean; hovered: boolean; tokens: Tokens; onSelect: (id: string) => void; onHover: (h: Hover) => void; heights: RefObject<Map<string, number>> }) {
+/** One DMA: an extruded polygon that grows to its priority and rises when selected, with its critical-site pins on top. */
+function Prism({ area, selected, hovered, tokens, onSelect, onHover, tops }: { area: Area; selected: boolean; hovered: boolean; tokens: Tokens; onSelect: (id: string) => void; onHover: (h: Hover) => void; tops: RefObject<Map<string, number>> }) {
   const body = useRef<THREE.Mesh>(null)
   const pins = useRef<THREE.Group>(null)
   const halo = useRef<THREE.Mesh>(null)
+  const anim = useRef({ h: 0.001, lift: 0, sel: 0 })
   const { item } = area
   const shape = useMemo(() => new THREE.Shape(area.ring.map((p) => new THREE.Vector2(p[0], p[1]))), [area.ring])
   const geom = useMemo(() => new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false }), [shape])
   const edges = useMemo(() => new THREE.EdgesGeometry(geom), [geom])
-  const haloShape = useMemo(() => new THREE.Shape(area.ring.map((p) => new THREE.Vector2(p[0] * 1.5, p[1] * 1.5))), [area.ring])
-  useEffect(() => () => (geom.dispose(), edges.dispose()), [geom, edges])
+  const haloGeom = useMemo(() => new THREE.ExtrudeGeometry(new THREE.Shape(area.ring.map((p) => new THREE.Vector2(p[0] * 1.7, p[1] * 1.7))), { depth: 0.02, bevelEnabled: false }), [area.ring])
+  useEffect(() => () => (geom.dispose(), edges.dispose(), haloGeom.dispose()), [geom, edges, haloGeom])
 
   const target = heightOf(item.priority)
   const band = tokens.band[item.confidence_band]
-  useFrame(({ clock }, dt) => {
-    if (!body.current) return
-    const cur = heights.current.get(item.dma_id) ?? 0.001
-    const next = reducedMotion() ? target : cur + (target - cur) * Math.min(1, dt * 4)
-    heights.current.set(item.dma_id, next)
-    body.current.scale.z = next
-    if (pins.current) pins.current.position.y = next
-    if (halo.current) (halo.current.material as THREE.MeshBasicMaterial).opacity = 0.5 + (reducedMotion() ? 0 : Math.sin(clock.elapsedTime * 2.4) * 0.18)
+  useFrame(({ invalidate }, dt) => {
+    const a = anim.current
+    const k = reducedMotion() ? 1 : Math.min(1, Math.min(dt, 0.05) * 6)
+    const want = { h: target, lift: selected ? LIFT : 0, sel: selected ? 1 : 0 }
+    a.h += (want.h - a.h) * k
+    a.lift += (want.lift - a.lift) * k
+    a.sel += (want.sel - a.sel) * k
+    if (Math.abs(want.h - a.h) > 0.002 || Math.abs(want.lift - a.lift) > 0.002 || Math.abs(want.sel - a.sel) > 0.01) invalidate()
+    tops.current.set(item.dma_id, a.h + a.lift)
+    if (body.current) {
+      body.current.scale.z = a.h
+      body.current.position.y = 0.03 + a.lift
+    }
+    if (pins.current) pins.current.position.y = 0.03 + a.h + a.lift
+    if (halo.current) {
+      halo.current.visible = a.sel > 0.01
+      ;(halo.current.material as THREE.MeshBasicMaterial).opacity = 0.5 * a.sel
+    }
   })
 
   return (
     <group position={[area.at[0], 0, -area.at[1]]}>
-      {selected && (
-        // a flat accent slab, larger than the footprint, pulsing slowly: the selected DMA's outline
-        <mesh ref={halo} rotation-x={-Math.PI / 2} position-y={0.02}>
-          <extrudeGeometry args={[haloShape, { depth: 0.03, bevelEnabled: false }]} />
-          <meshBasicMaterial color={tokens.accent} transparent opacity={0.4} depthWrite={false} toneMapped={false} />
-        </mesh>
-      )}
+      {/* the selected DMA's footprint: a flat accent slab, larger than the DMA, that fades in under it */}
+      <mesh ref={halo} geometry={haloGeom} rotation-x={-Math.PI / 2} position-y={0.012} visible={false}>
+        <meshBasicMaterial color={tokens.accent} transparent opacity={0} depthWrite={false} toneMapped={false} />
+      </mesh>
       <mesh
         ref={body}
         geometry={geom}
+        castShadow
         rotation-x={-Math.PI / 2}
         position-y={0.03}
         onClick={(e) => (e.stopPropagation(), onSelect(item.dma_id))}
@@ -171,12 +194,12 @@ function Prism({ area, selected, hovered, tokens, onSelect, onHover, heights }: 
         {/* ExtrudeGeometry group 0 is the caps, group 1 the sides. The caps are unlit and not tone-mapped, so the top of
             every tower is exactly its legend colour; the lit sides are what make it read as 3D. */}
         <meshBasicMaterial attach="material-0" color={band} toneMapped={false} />
-        <meshStandardMaterial attach="material-1" color={band} roughness={0.55} metalness={0.05} emissive={band} emissiveIntensity={selected ? 0.55 : hovered ? 0.35 : 0.08} />
+        <meshStandardMaterial attach="material-1" color={band} roughness={0.55} metalness={0.05} emissive={band} emissiveIntensity={selected ? 0.5 : hovered ? 0.32 : 0.06} />
         <lineSegments geometry={edges}>
-          <lineBasicMaterial color={selected ? tokens.accent : tokens.ink} transparent opacity={selected ? 1 : 0.45} />
+          <lineBasicMaterial color={selected ? tokens.accent : tokens.ink} transparent opacity={selected ? 1 : 0.4} />
         </lineSegments>
       </mesh>
-      <group ref={pins} position-y={0.03}>
+      <group ref={pins}>
         {area.sites.map((s) => (
           <group key={s.id} position={[s.at[0], 0, -s.at[1]]}>
             <mesh position-y={0.22}>
@@ -198,68 +221,142 @@ function Prism({ area, selected, hovered, tokens, onSelect, onHover, heights }: 
   )
 }
 
-/** Fits the camera to the map and pins one DOM label above each DMA by projecting its prism top to the screen. */
-function Rig({ geo, tags, heights, children }: { geo: Geo; tags: RefObject<(HTMLDivElement | null)[]>; heights: RefObject<Map<string, number>>; children: ReactNode }) {
-  const group = useRef<THREE.Group>(null)
+/**
+ * Fits the orthographic camera so the plate, the towers and their pins fill the card, picking the camera elevation
+ * that gives the largest map for the card's shape, then pins one DOM tag above each DMA and the hover card above the
+ * active tag by projecting each tower top to the screen. Tags that would overlap are moved apart.
+ */
+function Stage({ geo, pts, world, tags, card, tops, selected, active, inView, onYaw }: { geo: Geo; pts: THREE.Vector3[]; world: RefObject<THREE.Group | null>; tags: RefObject<(HTMLElement | null)[]>; card: RefObject<HTMLDivElement | null>; tops: RefObject<Map<string, number>>; selected: string | null; active: string | null; inView: boolean; onYaw: (yaw: number) => void }) {
   const v = useMemo(() => new THREE.Vector3(), [])
-  const { camera, size } = useThree()
+  const { camera, size, invalidate } = useThree()
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const cam = camera as THREE.OrthographicCamera
-    const sinEl = 0.57 // camera elevation of about 35 degrees (see the Canvas camera position)
-    cam.zoom = Math.min(size.width / (geo.w * 1.5 + 1), size.height / (geo.h * sinEl * 1.1 + HEIGHT * 0.82 + 1.5))
+    const padTop = 44 // room for the tags above the tallest tower
+    const padBottom = size.width < 520 ? 14 : size.width < 760 ? 74 : 46 // room for the legend, which sits under the card on phones
+    const padSide = 16
+    let best: { score: number; zoom: number; el: number; yaw: number; x: number; y: number } | null = null
+    // a tall map in a wide card is turned a quarter so its long side runs along the card, but only for a clear gain
+    for (const yaw of [0, -Math.PI / 2]) {
+      const [c, s] = [Math.cos(yaw), Math.sin(yaw)]
+      for (const deg of [34, 26, 42, 50]) {
+        const el = (deg * Math.PI) / 180
+        const sx = pts.map((p) => p.x * c + p.z * s)
+        const sy = pts.map((p) => p.y * Math.cos(el) - (-p.x * s + p.z * c) * Math.sin(el)) // screen-up coordinate for this elevation
+        const [x0, x1, y0, y1] = [Math.min(...sx), Math.max(...sx), Math.min(...sy), Math.max(...sy)]
+        const zoom = Math.min((size.width - 2 * padSide) / (x1 - x0), (size.height - padTop - padBottom) / (y1 - y0))
+        const score = zoom * (yaw ? 0.9 : 1) * (deg === 34 ? 1 : 0.96)
+        if (!best || score > best.score) best = { score, zoom, el, yaw, x: (x0 + x1) / 2, y: (y0 + y1) / 2 + (padTop - padBottom) / 2 / zoom }
+      }
+    }
+    if (!best) return
+    const { zoom, el, x, y, yaw } = best
+    if (world.current) {
+      world.current.rotation.y = yaw
+      world.current.updateMatrixWorld(true)
+    }
+    onYaw(yaw)
+    const t = new THREE.Vector3(x, y * Math.cos(el), -y * Math.sin(el)) // the point that sits at the middle of the card
+    cam.position.copy(t).add(new THREE.Vector3(0, Math.sin(el), Math.cos(el)).multiplyScalar(30))
+    cam.zoom = zoom
+    cam.near = 0.1
+    cam.far = 80
+    cam.lookAt(t)
     cam.updateProjectionMatrix()
-  }, [camera, size, geo])
+    cam.updateMatrixWorld()
+    invalidate()
+  }, [camera, size, pts, invalidate, inView, world, onYaw])
 
-  useFrame(({ pointer, clock }, dt) => {
-    const g = group.current
-    if (!g) return
-    const still = reducedMotion()
-    const k = Math.min(1, dt * 2.5)
-    g.rotation.y += ((still ? 0 : pointer.x * 0.28 + Math.sin(clock.elapsedTime * 0.15) * 0.04) - g.rotation.y) * k
-    g.rotation.x += ((still ? 0 : -pointer.y * 0.05) - g.rotation.x) * k
-    g.updateWorldMatrix(true, false)
-    // project every prism top, then keep the labels from sitting on top of each other
-    const placed: { x: number; y: number; w: number; h: number }[] = []
-    const order = geo.areas.map((a, i) => ({ a, el: tags.current[i] })).filter((t): t is { a: Area; el: HTMLDivElement } => !!t.el)
-    const pos = order.map(({ a, el }) => {
-      v.set(a.at[0], (heights.current.get(a.item.dma_id) ?? 0.1) + 0.1, -a.at[1]).applyMatrix4(g.matrixWorld).project(camera)
-      return { el, x: Math.min(Math.max(((v.x + 1) / 2) * size.width, el.offsetWidth / 2 + 4), size.width - el.offsetWidth / 2 - 4), y: ((1 - v.y) / 2) * size.height }
+  useFrame(() => {
+    const els = tags.current
+    const rows = geo.areas.flatMap((a, i) => {
+      const el = els[i]
+      if (!el) return []
+      const top = (tops.current.get(a.item.dma_id) ?? 0.1) + 0.03 + (a.sites.length ? PIN + 0.12 : 0.12)
+      v.set(a.at[0], top, -a.at[1]).applyMatrix4(world.current!.matrixWorld).project(camera)
+      const w = el.offsetWidth
+      const h = el.offsetHeight
+      return [{ id: a.item.dma_id, el, w, h, x: Math.min(Math.max(((v.x + 1) / 2) * size.width, w / 2 + 4), size.width - w / 2 - 4), y: ((1 - v.y) / 2) * size.height }]
     })
-    pos.sort((p, q) => q.y - p.y) // southernmost (lowest on screen) first; a clash pushes the northern label up
-    for (const p of pos) {
-      const w = p.el.offsetWidth
-      const h = p.el.offsetHeight
-      for (const o of placed) if (Math.abs(p.x - o.x) < (w + o.w) / 2 && p.y > o.y - o.h - 2 && p.y - h < o.y + 2) p.y = o.y - o.h - 3
-      p.y = Math.max(p.y, h + 4)
-      placed.push({ x: p.x, y: p.y, w, h })
+    // the selected tag keeps its true place, the hovered one next, the rest from the southernmost up; a clash moves a tag up or down, whichever is nearer
+    const rank = (r: { id: string; y: number }) => (r.id === selected ? -2e6 : r.id === active ? -1e6 : -r.y)
+    rows.sort((p, q) => rank(p) - rank(q))
+    const placed: typeof rows = []
+    for (const p of rows) {
+      // a tag stays at its tower unless it would cover a placed one: then it takes the nearest free spot just above or below a placed tag
+      const clash = (y: number) => placed.some((o) => Math.abs(p.x - o.x) < (p.w + o.w) / 2 + 3 && y > o.y - o.h - 3 && y - p.h < o.y + 3)
+      const spots = [p.y, ...placed.flatMap((o) => [o.y - o.h - 4, o.y + p.h + 4])].filter((y) => y >= p.h + 4 && y <= size.height - 4 && !clash(y))
+      const home = p.y
+      if (clash(home)) p.y = spots.sort((a, b) => Math.abs(a - home) - Math.abs(b - home))[0] ?? home
+      p.y = Math.min(Math.max(p.y, p.h + 4), size.height - 4)
+      placed.push(p)
       p.el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`
       p.el.style.visibility = 'visible'
     }
+    const c = card.current
+    const home = placed.find((p) => p.id === active)
+    if (c && home) {
+      const cw = c.offsetWidth
+      const ch = c.offsetHeight
+      const x = Math.min(Math.max(home.x, cw / 2 + 4), size.width - cw / 2 - 4)
+      const above = home.y - home.h - 8 - ch >= 4
+      c.style.transform = above ? `translate(${x}px, ${home.y - home.h - 8}px) translate(-50%, -100%)` : `translate(${x}px, ${Math.min(home.y + 8, size.height - ch - 4)}px) translate(-50%, 0)`
+    }
   })
-  return <group ref={group}>{children}</group>
+  return null
 }
 
-/** Ground grid with one line every GRID_M metres, so the map has a scale. */
-function Grid({ w, h, cell, color }: { w: number; h: number; cell: number; color: string }) {
+/** The plate under the DMAs: a rounded slab (unlit top, lit sides) with a grid line every GRID_M metres as the scale. */
+function Plate({ w, h, cell, tokens }: { w: number; h: number; cell: number; tokens: Tokens }) {
   const geom = useMemo(() => {
+    const r = 0.55
+    const s = new THREE.Shape()
+    s.moveTo(-w / 2 + r, -h / 2)
+    s.lineTo(w / 2 - r, -h / 2)
+    s.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r)
+    s.lineTo(w / 2, h / 2 - r)
+    s.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2)
+    s.lineTo(-w / 2 + r, h / 2)
+    s.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r)
+    s.lineTo(-w / 2, -h / 2 + r)
+    s.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2)
+    return new THREE.ExtrudeGeometry(s, { depth: 0.2, bevelEnabled: false })
+  }, [w, h])
+  const grid = useMemo(() => {
     const pts: number[] = []
-    for (let x = 0; x <= w / 2; x += cell) for (const sx of x ? [x, -x] : [0]) pts.push(sx, 0, -h / 2, sx, 0, h / 2)
-    for (let z = 0; z <= h / 2; z += cell) for (const sz of z ? [z, -z] : [0]) pts.push(-w / 2, 0, sz, w / 2, 0, sz)
+    const gx = w / 2 - 0.35
+    const gz = h / 2 - 0.35
+    for (let x = 0; x <= gx; x += cell) for (const sx of x ? [x, -x] : [0]) pts.push(sx, 0, -gz, sx, 0, gz)
+    for (let z = 0; z <= gz; z += cell) for (const sz of z ? [z, -z] : [0]) pts.push(-gx, 0, sz, gx, 0, sz)
     return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
   }, [w, h, cell])
-  useEffect(() => () => geom.dispose(), [geom])
+  useEffect(() => () => (geom.dispose(), grid.dispose()), [geom, grid])
+  const side = tokens.plate.clone().multiplyScalar(tokens.dark ? 0.7 : 0.82)
   return (
-    <lineSegments geometry={geom}>
-      <lineBasicMaterial color={color} transparent opacity={0.13} toneMapped={false} />
-    </lineSegments>
+    <>
+      <mesh geometry={geom} rotation-x={-Math.PI / 2} position-y={-0.2}>
+        <meshBasicMaterial attach="material-0" color={tokens.plate} toneMapped={false} />
+        <meshStandardMaterial attach="material-1" color={side} roughness={1} />
+      </mesh>
+      <lineSegments geometry={grid} position-y={0.004}>
+        <lineBasicMaterial color={tokens.ink} transparent opacity={tokens.dark ? 0.16 : 0.1} toneMapped={false} />
+      </lineSegments>
+      <mesh rotation-x={-Math.PI / 2} position-y={0.002} receiveShadow>
+        <planeGeometry args={[w, h]} />
+        <shadowMaterial opacity={tokens.dark ? 0.5 : 0.17} />
+      </mesh>
+    </>
   )
 }
 
 function Scene3D({ geo, selected, onSelect, hover, onHover, tokens }: { geo: Geo; selected: string | null; onSelect: (id: string) => void; hover: Hover; onHover: (h: Hover) => void; tokens: Tokens }) {
   const { dark } = tokens
-  const tags = useRef<(HTMLDivElement | null)[]>([])
-  const heights = useRef(new Map<string, number>())
+  const tags = useRef<(HTMLElement | null)[]>([])
+  const card = useRef<HTMLDivElement>(null)
+  const tops = useRef(new Map<string, number>())
+  const active = activeDma(hover)
+  const world = useRef<THREE.Group>(null)
+  const [yaw, setYaw] = useState(0)
   // pause rendering while the map is scrolled out of view
   const wrap = useRef<HTMLDivElement>(null)
   const [inView, setInView] = useState(true)
@@ -268,86 +365,204 @@ function Scene3D({ geo, selected, onSelect, hover, onHover, tokens }: { geo: Geo
     io.observe(wrap.current!)
     return () => io.disconnect()
   }, [])
-  const gw = geo.w * 1.35 + 2
-  const gh = geo.h * 1.1 + 2
+  const pw = geo.w + MARGIN * 2
+  const ph = geo.h + MARGIN * 2
+  // what the camera must keep in view: the plate corners, and every footprint corner at the top of its tower (and pin)
+  const pts = useMemo(
+    () => [
+      ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => new THREE.Vector3((sx * pw) / 2, 0, (sz * ph) / 2))),
+      ...geo.areas.flatMap((a) => a.ring.map((p) => new THREE.Vector3(a.at[0] + p[0], heightOf(a.item.priority) + LIFT + (a.sites.length ? PIN : 0), -(a.at[1] + p[1])))),
+    ],
+    [geo, pw, ph],
+  )
+  const radius = Math.hypot(pw, ph) / 2
 
   return (
     <div ref={wrap} className="absolute inset-0">
-      <Canvas
-        orthographic
-        frameloop={inView ? 'always' : 'never'}
-        dpr={[1, 1.75]}
-        camera={{ position: [0, 9, 12.9], zoom: 30, near: 0.1, far: 80 }}
-        gl={{ antialias: true, alpha: true }}
-        onCreated={({ camera }) => camera.lookAt(0, 0, 0)}
-        style={{ cursor: hover ? 'pointer' : 'auto' }}
-      >
+      <Canvas orthographic shadows frameloop={inView ? 'demand' : 'never'} dpr={[1, 1.75]} camera={{ position: [0, 9, 13], zoom: 30, near: 0.1, far: 80 }} gl={{ antialias: true, alpha: true }} style={{ cursor: hover ? 'pointer' : 'auto' }}>
         <hemisphereLight args={['#ffffff', tokens.panel, dark ? 0.9 : 1.5]} />
-        <directionalLight position={[6, 12, 8]} intensity={dark ? 1.4 : 2.1} color={dark ? '#b9d4ff' : '#fff6e5'} />
-        <Rig geo={geo} tags={tags} heights={heights}>
-          <mesh rotation-x={-Math.PI / 2} position-y={-0.01}>
-            <planeGeometry args={[gw, gh]} />
-            <meshBasicMaterial color={tokens.surface} transparent opacity={0.9} toneMapped={false} />
-          </mesh>
-          <Grid w={gw} h={gh} cell={GRID_M / geo.unitM} color={tokens.ink} />
+        <directionalLight
+          position={[4, 14, 6]}
+          intensity={dark ? 1.4 : 2.1}
+          color={dark ? '#b9d4ff' : '#fff6e5'}
+          castShadow
+          shadow-mapSize={[1024, 1024]}
+          shadow-camera-left={-radius}
+          shadow-camera-right={radius}
+          shadow-camera-top={radius}
+          shadow-camera-bottom={-radius}
+          shadow-camera-near={1}
+          shadow-camera-far={40}
+          shadow-bias={-0.0004}
+        />
+        <group ref={world}>
+          <Plate w={pw} h={ph} cell={GRID_M / geo.unitM} tokens={tokens} />
           {geo.areas.map((a) => (
-            <Prism key={a.item.dma_id} area={a} selected={selected === a.item.dma_id} hovered={hover?.kind === 'dma' && hover.id === a.item.dma_id} tokens={tokens} onSelect={onSelect} onHover={onHover} heights={heights} />
+            <Prism key={a.item.dma_id} area={a} selected={selected === a.item.dma_id} hovered={active === a.item.dma_id} tokens={tokens} onSelect={onSelect} onHover={onHover} tops={tops} />
           ))}
-        </Rig>
+        </group>
+        <Stage geo={geo} pts={pts} world={world} tags={tags} card={card} tops={tops} selected={selected} active={active} inView={inView} onYaw={setYaw} />
       </Canvas>
-      {/* rank labels are plain DOM, positioned every frame by Rig; they are click targets too (a tower is narrow on a
-          phone), while the queue list stays the keyboard and screen-reader way to select */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+      <Compass deg={(-yaw * 180) / Math.PI} />
+      {/* tags are plain DOM, positioned every frame by Stage; real buttons, so the map can be driven from the keyboard */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
         {geo.areas.map((a, i) => (
-          <MapTag key={a.item.dma_id} area={a} selected={selected === a.item.dma_id} onSelect={onSelect} setRef={(el) => {
+          <MapTag
+            key={a.item.dma_id}
+            area={a}
+            selected={selected === a.item.dma_id}
+            onSelect={onSelect}
+            onHover={onHover}
+            setRef={(el) => {
               tags.current[i] = el
-            }} />
+            }}
+          />
         ))}
+        <div ref={card} className="pointer-events-none absolute top-0 left-0 z-20">
+          <HoverCard hover={hover} geo={geo} />
+        </div>
       </div>
     </div>
   )
 }
 
-function MapTag({ area, selected, onSelect, setRef }: { area: Area; selected: boolean; onSelect: (id: string) => void; setRef?: (el: HTMLDivElement | null) => void }) {
+function MapTag({ area, selected, onSelect, onHover, setRef }: { area: Area; selected: boolean; onSelect: (id: string) => void; onHover: (h: Hover) => void; setRef?: (el: HTMLButtonElement | null) => void }) {
   const { item } = area
   return (
-    <div
+    <button
       ref={setRef}
+      type="button"
+      aria-pressed={selected}
+      aria-label={tagText(item)}
       onClick={() => onSelect(item.dma_id)}
-      className={`tag pointer-events-auto absolute top-0 left-0 flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 whitespace-nowrap will-change-transform ${selected ? 'z-10 ring-2 ring-accent' : ''}`}
+      onMouseEnter={() => onHover({ kind: 'dma', id: item.dma_id })}
+      onMouseLeave={() => onHover(null)}
+      onFocus={() => onHover({ kind: 'dma', id: item.dma_id })}
+      onBlur={() => onHover(null)}
+      className={`tag pointer-events-auto absolute top-0 left-0 flex max-w-56 cursor-pointer items-center gap-1.5 rounded-xl px-1.5 py-1 text-left whitespace-nowrap transition-[border-color,box-shadow] duration-200 will-change-transform after:absolute after:-inset-2 after:content-[''] hover:border-accent/50 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none ${selected ? 'z-10 ring-2 ring-accent' : ''}`}
       style={{ visibility: 'hidden' }}
     >
-      <span className="bg-brand grid size-5 place-items-center rounded-md text-[11px] leading-none font-bold">{item.rank}</span>
-      <span className="hidden font-mono text-[10.5px] font-medium tracking-[0.06em] text-ink sm:inline">{shortId(item.dma_id)}</span>
-    </div>
+      <span className={`grid size-6 shrink-0 place-items-center rounded-lg font-mono text-[12px] leading-none font-bold ${selected ? 'bg-brand' : 'bg-ink/10 text-ink'}`}>{item.rank}</span>
+      <span className="min-w-0 pr-1">
+        <span className={`font-mono text-[11.5px] font-semibold tracking-[0.04em] text-ink ${selected ? 'block' : 'hidden sm:block'}`}>{shortId(item.dma_id)}</span>
+        {selected && <span className="hidden max-w-44 truncate sm:block text-[12px] leading-tight text-ink/65">{item.name}</span>}
+      </span>
+    </button>
+  )
+}
+
+/** North arrow. The map turns a quarter when that makes it larger, so the arrow turns with it. */
+function Compass({ deg }: { deg: number }) {
+  return (
+    <p className="glass pointer-events-none absolute top-3 right-3 flex h-9 items-center gap-1 rounded-full pr-3 pl-2.5 font-mono text-[12px] font-bold text-ink/75" aria-label={deg ? 'North is to the right' : 'North is up'}>
+      <ArrowUp className="size-4 transition-transform duration-300" style={{ transform: `rotate(${deg}deg)` }} aria-hidden="true" />N
+    </p>
+  )
+}
+
+/** Name, rank, priority, confidence band and pattern of the DMA under the pointer or focus (or the critical site under it). */
+function HoverCard({ hover, geo }: { hover: Hover; geo: Geo }) {
+  const area = hover && geo.areas.find((a) => a.item.dma_id === activeDma(hover))
+  const site = hover?.kind === 'site' ? area?.sites.find((s) => s.id === hover.id) : null
+  const it = area && area.item
+  return (
+    <AnimatePresence>
+      {it && (
+        <motion.div key={hover!.kind + activeDma(hover)} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18, ease: EASE }} className="glass w-60 rounded-2xl px-3.5 py-3 text-left">
+          {site ? (
+            <>
+              <p className="label flex items-center gap-1.5">
+                <span className="size-2 rounded-full" style={{ background: 'var(--color-crit)' }} />
+                Critical site
+              </p>
+              <p className="mt-1 text-[14px] leading-snug font-semibold text-ink">{site.name}</p>
+              <p className="mt-1 text-[13px] text-ink/65">
+                {human(site.type)} in <span className="font-mono text-[12px]">{it.dma_id}</span>
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="label">
+                Rank {it.rank} · {it.dma_id}
+              </p>
+              <p className="mt-1 text-[14px] leading-snug font-semibold text-ink">{it.name}</p>
+              <dl className="mt-2 grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1 text-[13px]">
+                <dt className="text-ink/60">Priority</dt>
+                <dd className="font-mono text-[12.5px] font-semibold text-ink">{f2(it.priority)}</dd>
+                <dt className="text-ink/60">Confidence</dt>
+                <dd className="flex items-center gap-1.5 text-ink">
+                  <span className="size-2.5 shrink-0 rounded-sm border border-ink/25" style={{ background: BAND_COLOR[it.confidence_band] }} />
+                  {BAND_LABEL[it.confidence_band]}
+                  <span className="font-mono text-[12.5px] text-ink/65">{f2(it.confidence)}</span>
+                </dd>
+                <dt className="text-ink/60">Pattern</dt>
+                <dd className="leading-snug text-ink">{it.pattern_label}</dd>
+              </dl>
+            </>
+          )}
+        </motion.div>
+      )}
+    </AnimatePresence>
   )
 }
 
 /* ---------- 2D fallback: the same geometry from above, as SVG ---------- */
 
-function MapSvg({ geo, selected, onSelect, onHover }: { geo: Geo; selected: string | null; onSelect: (id: string) => void; onHover: (h: Hover) => void }) {
-  const pad = 1.4
-  const minX = Math.min(...geo.areas.flatMap((a) => a.ring.map((p) => a.at[0] + p[0]))) - pad
-  const maxY = Math.max(...geo.areas.flatMap((a) => a.ring.map((p) => a.at[1] + p[1]))) + pad
-  const W = geo.w + pad * 2
-  const H = geo.h + pad * 2
+function MapSvg({ geo, selected, active, onSelect, onHover }: { geo: Geo; selected: string | null; active: string | null; onSelect: (id: string) => void; onHover: (h: Hover) => void }) {
+  // a map taller than it is wide is turned a quarter (north to the right), as in the 3D view, so it fills a wide card
+  const turn = geo.h > geo.w
+  const at = (x: number, y: number): Pt => (turn ? [y, x] : [x, -y])
+  const [W, H] = turn ? [geo.h, geo.w] : [geo.w, geo.h]
+  const pad = 1.2
+  const padY = 1.9 // room for the labels under the footprints and for the legend
+  const box = useRef<SVGSVGElement>(null)
+  const [px, setPx] = useState(0) // CSS pixels per map unit, so text stays the same size on screen at any card size
+  useEffect(() => {
+    const el = box.current!
+    const ro = new ResizeObserver(() => setPx(Math.min(el.clientWidth / (W + pad * 2), el.clientHeight / (H + padY * 2))))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [W, H])
+  const u = (n: number) => (px ? n / px : 0)
   return (
-    <svg viewBox={`${minX} ${-maxY} ${W} ${H}`} className="absolute inset-0 size-full" role="img" aria-label="Top-down map of the DMAs, coloured by confidence band">
+    <svg ref={box} viewBox={`${-W / 2 - pad} ${-H / 2 - padY} ${W + pad * 2} ${H + padY * 2}`} className="absolute inset-0 size-full" role="img" aria-label="Top-down map of the DMAs, coloured by confidence band">
       {geo.areas.map((a) => {
         const sel = selected === a.item.dma_id
-        const d = a.ring.map((p, i) => `${i ? 'L' : 'M'}${a.at[0] + p[0]},${-(a.at[1] + p[1])}`).join('') + 'Z'
+        const on = sel || active === a.item.dma_id
+        const c = at(a.at[0], a.at[1])
+        const d = a.ring.map((p, i) => `${i ? 'L' : 'M'}${at(a.at[0] + p[0], a.at[1] + p[1]).join(',')}`).join('') + 'Z'
         return (
-          <g key={a.item.dma_id} onClick={() => onSelect(a.item.dma_id)} onPointerEnter={() => onHover({ kind: 'dma', id: a.item.dma_id })} onPointerLeave={() => onHover(null)} className="cursor-pointer">
-            <path d={d} fill={BAND_COLOR[a.item.confidence_band]} fillOpacity={0.85} stroke={sel ? 'var(--color-accent)' : 'var(--color-ink)'} strokeOpacity={sel ? 1 : 0.4} strokeWidth={sel ? 0.12 : 0.04} />
-            <text x={a.at[0]} y={-a.at[1]} textAnchor="middle" dominantBaseline="central" fontSize="0.34" fontWeight="700" fill="var(--color-ink)" fontFamily="var(--font-mono)" stroke="var(--color-surface)" strokeWidth="0.09" paintOrder="stroke">
-              #{a.item.rank}
-            </text>
-            <text x={a.at[0]} y={-a.at[1] + 0.5} textAnchor="middle" fontSize="0.26" fill="var(--color-ink)" fontFamily="var(--font-mono)" stroke="var(--color-surface)" strokeWidth="0.08" paintOrder="stroke">
-              {shortId(a.item.dma_id)} · {f2(a.item.priority)}
-            </text>
-            {a.sites.map((s) => (
-              <circle key={s.id} cx={a.at[0] + s.at[0]} cy={-(a.at[1] + s.at[1])} r="0.1" fill="var(--color-crit)" stroke="var(--color-surface)" strokeWidth="0.04" onPointerEnter={() => onHover({ kind: 'site', id: s.id, dma: a.item.dma_id })} />
-            ))}
+          <g
+            key={a.item.dma_id}
+            role="button"
+            tabIndex={0}
+            aria-pressed={sel}
+            aria-label={tagText(a.item)}
+            onClick={() => onSelect(a.item.dma_id)}
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onSelect(a.item.dma_id))}
+            onPointerEnter={() => onHover({ kind: 'dma', id: a.item.dma_id })}
+            onPointerLeave={() => onHover(null)}
+            onFocus={() => onHover({ kind: 'dma', id: a.item.dma_id })}
+            onBlur={() => onHover(null)}
+            className="cursor-pointer"
+            style={{ outline: 'none' }} /* the page-wide focus ring is sized in map units here; focus shows as the accent stroke instead */
+          >
+            <path d={d} fill={BAND_COLOR[a.item.confidence_band]} fillOpacity={0.9} stroke={on ? 'var(--color-accent)' : 'var(--color-ink)'} strokeOpacity={on ? 1 : 0.4} strokeWidth={u(on ? 3 : 1)} />
+            {px > 0 && (
+              // drawn at pixel size and scaled down: browsers space fractional SVG font sizes badly
+              <g transform={`translate(${c[0]} ${c[1]}) scale(${1 / px})`} fontFamily="var(--font-mono)" fill="var(--color-ink)" textAnchor="middle" dominantBaseline="central" stroke="var(--color-surface)" strokeWidth={4} paintOrder="stroke">
+                <text y={-10} fontSize={13} fontWeight={700}>
+                  {a.item.rank}
+                </text>
+                <text y={14} fontSize={11.5} fontWeight={on ? 700 : 500}>
+                  {shortId(a.item.dma_id)} · {f2(a.item.priority)}
+                </text>
+              </g>
+            )}
+            {a.sites.map((s) => {
+              const q = at(a.at[0] + s.at[0], a.at[1] + s.at[1])
+              return <circle key={s.id} cx={q[0]} cy={q[1]} r={u(4.5)} fill="var(--color-crit)" stroke="var(--color-surface)" strokeWidth={u(1.5)} onPointerEnter={() => onHover({ kind: 'site', id: s.id, dma: a.item.dma_id })} />
+            })}
           </g>
         )
       })}
@@ -371,6 +586,34 @@ class SceneBoundary extends Component<{ onFail: () => void; children: ReactNode 
   }
 }
 
+function Legend({ webgl, className }: { webgl: boolean; className: string }) {
+  return (
+    <div className={`${className} flex-wrap items-center gap-x-4 gap-y-1 rounded-xl px-3 py-1.5 text-[12.5px] text-ink/75`}>
+      <span>
+        <span className="label mr-1.5">{webgl ? 'Height' : 'View'}</span>
+        {webgl ? 'priority' : 'from above'}
+      </span>
+      <span className="flex items-center gap-x-2.5">
+        <span>
+          <span className="label mr-1.5">Colour</span>
+          confidence
+        </span>
+        {(['high', 'medium', 'low'] as Band[]).map((b) => (
+          <span key={b} className="flex items-center gap-1.5">
+            <span className="size-2.5 rounded-sm border border-ink/25" style={{ background: BAND_COLOR[b] }} />
+            {BAND_LABEL[b]}
+          </span>
+        ))}
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="size-2.5 rounded-full" style={{ background: 'var(--color-crit)' }} />
+        Critical site
+      </span>
+      {webgl && <span>Grid line every 2 km</span>}
+    </div>
+  )
+}
+
 export default function QueueMap({ items, dmas, selected, onSelect, className = '' }: { items: QueueItem[]; dmas: Dma[] | null; selected: string | null; onSelect: (dmaId: string) => void; className?: string }) {
   const dark = useDark()
   // the CSS tokens change when the theme does, so `dark` is the cache key
@@ -379,55 +622,43 @@ export default function QueueMap({ items, dmas, selected, onSelect, className = 
   const [webgl, setWebgl] = useState(webglAvailable)
   const [hover, setHover] = useState<Hover>(null)
 
-  const hoverText = (() => {
-    if (!geo || !hover) return null
-    if (hover.kind === 'dma') {
-      const it = items.find((i) => i.dma_id === hover.id)
-      return it && `#${it.rank} ${it.dma_id} · ${it.name} · priority ${f2(it.priority)} · ${BAND_LABEL[it.confidence_band].toLowerCase()} confidence ${f2(it.confidence)}`
-    }
-    const s = geo.areas.find((a) => a.item.dma_id === hover.dma)?.sites.find((x) => x.id === hover.id)
-    return s && `Critical site: ${s.name} (${s.type.replace(/_/g, ' ')}) in ${hover.dma}`
-  })()
-
-  const caption = geo && `Positions to scale. Footprints enlarged ×${geo.k.toFixed(1)} for legibility. ${geo.generated} of ${geo.areas.length} outlines are generated squares, not organizer polygons.`
+  const caption = geo && `Positions are to scale. Footprints are enlarged ×${geo.k.toFixed(1)} so they stay visible. ${geo.generated} of ${geo.areas.length} outlines are generated squares, not organizer polygons.`
   return (
-    <div>
+    <div role="group" aria-label="Map of the DMAs">
       <div className={`card relative overflow-hidden rounded-3xl ${className}`}>
-        <div className="absolute inset-0" style={{ background: 'radial-gradient(ellipse 80% 70% at 50% 40%, color-mix(in srgb, var(--color-accent) 8%, transparent), transparent 75%)' }} />
+        <div className="absolute inset-0" style={{ background: 'radial-gradient(ellipse 80% 70% at 50% 40%, color-mix(in srgb, var(--color-accent) 9%, transparent), transparent 75%)' }} />
         {!geo ? (
-          <div className="absolute inset-0 grid place-items-center font-mono text-[11px] text-ink/50">{dmas ? 'No DMA boundaries to draw' : 'Loading DMA boundaries…'}</div>
+          dmas ? (
+            <div className="absolute inset-0 grid place-items-center p-4">
+              <EmptyState icon={MapPinOff} title="No DMA boundaries to draw">
+                The DMA list from the API has no boundary for any DMA in the queue.
+              </EmptyState>
+            </div>
+          ) : (
+            <Skeleton className="absolute inset-4 rounded-2xl" />
+          )
         ) : webgl ? (
           <SceneBoundary onFail={() => setWebgl(false)}>
             <Scene3D geo={geo} selected={selected} onSelect={onSelect} hover={hover} onHover={setHover} tokens={tokens} />
           </SceneBoundary>
         ) : (
-          <MapSvg geo={geo} selected={selected} onSelect={onSelect} onHover={setHover} />
+          <>
+            <MapSvg geo={geo} selected={selected} active={activeDma(hover)} onSelect={onSelect} onHover={setHover} />
+            <div className="pointer-events-none absolute top-3 left-3">
+              <HoverCard hover={hover} geo={geo} />
+            </div>
+          </>
         )}
 
-        <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-4.5rem)] flex-col gap-1.5">
-          <p className="label glass hidden rounded-lg px-2.5 py-1 text-[10.5px] tracking-[0.1em] sm:block">{webgl ? 'Height = priority' : 'Top-down view (WebGL unavailable)'} · colour = confidence</p>
-          {hoverText && <p className="glass rounded-lg px-2.5 py-1 text-[12px] font-medium text-ink">{hoverText}</p>}
-        </div>
-        <p className="glass pointer-events-none absolute top-3 right-3 grid size-9 place-items-center rounded-full font-mono text-[11px] font-bold text-ink/70" title="North is up" aria-label="North is up">
-          N
-        </p>
-        <div className="pointer-events-none absolute right-3 bottom-3 left-3 flex flex-wrap items-end justify-between gap-2">
-          <div className="glass flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2.5 py-1.5 text-[11px] text-ink/75">
-            {(['high', 'medium', 'low'] as Band[]).map((b) => (
-              <span key={b} className="flex items-center gap-1.5">
-                <span className="size-2.5 rounded-sm border border-ink/25" style={{ background: BAND_COLOR[b] }} />
-                {BAND_LABEL[b]}
-              </span>
-            ))}
-            <span className="flex items-center gap-1.5">
-              <span className="size-2.5 rounded-full" style={{ background: 'var(--color-crit)' }} />
-              Critical site
-            </span>
-          </div>
-          {caption && <p className="glass hidden max-w-[26rem] rounded-lg px-2.5 py-1.5 text-[10.5px] leading-snug text-ink/60 sm:block">{caption}</p>}
-        </div>
+        {geo && (
+          <>
+            {!webgl && <Compass deg={geo.h > geo.w ? 90 : 0} />}
+            <Legend webgl={webgl} className="glass pointer-events-none absolute bottom-3 left-3 hidden max-w-[calc(100%-1.5rem)] sm:flex" />
+          </>
+        )}
       </div>
-      {caption && <p className="mt-2 text-[11px] leading-snug text-ink/55 sm:hidden">{caption}</p>}
+      {geo && <Legend webgl={webgl} className="card mt-2.5 flex sm:hidden" />}
+      {caption && <p className="mt-2.5 px-1 text-[12.5px] leading-snug text-ink/60">{caption}</p>}
     </div>
   )
 }

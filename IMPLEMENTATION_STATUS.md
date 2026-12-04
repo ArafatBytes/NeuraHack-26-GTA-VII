@@ -3,7 +3,7 @@
 Live tracker for `IMPLEMENTATION_PLAN.md`. Updated at the end of every phase, in the same
 commit as the code. **To resume work: read "Resume here" first.**
 
-Last updated: 2026-12-04 · Phases 0–8 on `main` (183 tests); post-merge review fixes in; frontend polish in progress on `feature/frontend-polish`
+Last updated: 2026-12-04 · Phases 0–8 on `main` (183 tests); post-merge review fixes in; console redesign merged from `feature/frontend-polish`
 
 ---
 
@@ -15,10 +15,11 @@ Last updated: 2026-12-04 · Phases 0–8 on `main` (183 tests); post-merge revie
   k6 load test, docs. The team re-ran `supabase/schema.sql`; the API loads cases from Supabase.
 - **Next action:** Phase 9 (VPS deploy, demo rehearsal of Scenarios B and C); optionally a CI
   workflow.
-- **Open from review:** none on the backend. The six frontend fixes from the post-merge review
-  (NRW analyst as a case owner, reset confirm on Scenarios, brief panel reset on new evidence,
-  data-driven load-test and role-count text) sit in the `feature/frontend-polish` working copy
-  and land with that branch.
+- **Open from review:** none. The six frontend fixes from the post-merge review (NRW analyst as a
+  case owner, reset confirm on Scenarios, brief panel reset on new evidence, data-driven load-test
+  and role-count text) landed with the console redesign.
+- **To see the redesign:** `docker compose up -d --build api web`, then follow
+  `walkthroughs/FRONTEND_POLISH_WALKTHROUGH.md`.
 
 ## Phase board
 
@@ -58,8 +59,26 @@ Last updated: 2026-12-04 · Phases 0–8 on `main` (183 tests); post-merge revie
 | Queue API | `GET /api/queue`, `/api/queue/{dma_id}`; chaos toggles `GET /api/admin/roles`, `POST /api/admin/roles/{name}/disable|enable`; health carries `policy_version`, `ranker`, `global_ingest_status`. Cached per (store, state version, disabled roles): ~1.4 ms median, 3.3 ms p95 from cache |
 | Command Center | `/app/command`, the console's first page: ranked queue (cards or table), 3D map of the DMAs (react-three-fiber), case detail (evidence card, policy trace, alternatives, disagreements, human decisions, factor breakdown, crew suggestion, four role readings), crew plan, degraded banner |
 | Pattern model | `pattern_v2` (`backend/app/ensemble.py`, `features_extra.py`): equal-weight vote of ExtraTrees, XGBoost and a spline logistic regression over 13 base + 13 causal context features, temperature 0.8712, class-conditional split-conformal 90% sets, member disagreement in the confidence. `anomaly_v2`: IsolationForest, LOF, MCD, robust z, CUSUM as rank percentiles. Tournament: `backend/train/t_*.py`, results in `backend/train/LEADERBOARD.md` |
+| Console shell and shared UI | `frontend/src/console/Console.tsx`: floating navbar in the homepage style, one status button (Live / Degraded / Offline with the platform time), page and DMA search on `Ctrl K`, bottom tab bar under 1024 px, each page loaded as its own chunk behind an error boundary. `frontend/src/console/ui.tsx`: PageHeader, Panel, StatTile, Button, Segmented, Badge, EmptyState, Skeleton, ErrorNote, AnimatedNumber, toasts; every page uses them. Selections live in the URL (`?dma=`, `?tab=`, `?case=`, `?doc=`) |
 | Theme / type | Light by default with a dark toggle; Bricolage Grotesque, Plus Jakarta Sans, JetBrains Mono, Instrument Serif italic, Anek Bangla, self-hosted. Chart provenance colours validated with the dataviz palette validator in both themes |
 | Config | `.env.example` lists every variable; `.env` is git-ignored; nothing secret in the repo |
+
+## Verified in the frontend polish
+
+- All eight pages rebuilt on the shared components by one agent per page, then checked together:
+  TypeScript clean, oxlint 0 errors, production build passes, pages split into separate chunks.
+- Browser, against an in-memory API: every console page at 1440 light, 1440 dark and 390 light
+  with page width equal to the viewport and no console errors.
+- Flows run on the combined build: open a case from Cases (card appears in Open, the Command
+  center shows the active case); replay B (applied badge, before and after list, review required
+  1 to 2, DHN-003 70% to 41%); replay `invalid_ingest.csv` (6 rejections logged); a role switch on
+  Health turns the top-bar status to Degraded and Restore everything returns it to Live;
+  `Ctrl K` then a DMA id opens the Command center on that DMA; the phone tab bar navigates.
+- Wording: no dash used as punctuation in the UI; the API's next-step labels and report caveats
+  use a colon (182 backend tests passed with that change before the review fixes were added).
+- Not yet checked by hand: drag and drop of a real file onto the upload box, the Supabase
+  reconnect buttons (the test API ran without a database), the 768 px width, and keyboard-only
+  use of every page.
 
 ## Verified in Phases 4–8
 
@@ -153,6 +172,8 @@ Last updated: 2026-12-04 · Phases 0–8 on `main` (183 tests); post-merge revie
 | 2026-12-04 | Model selection by a fixed rule on shifted_A; shifted_B only reported | An honest out-of-distribution number |
 | 2026-12-04 | `vote_eq:top3` over the single best member (ExtraTrees) | Highest selection score (0.716); members disagree on hard rows, which feeds confidence |
 | 2026-12-04 | The platform recommends, never dispatches; crews are suggestions with reasons | Brief's human-in-the-loop requirement |
+| 2026-12-04 | Console redesign on shared components, homepage left as it is apart from links into the console | Team asked for a console that matches the homepage and reads plainly |
+| 2026-12-04 | Next-step labels and report caveats use a colon, the brief's plain-text card keeps " - " | No dash as punctuation in operator text; the card format follows the brief |
 
 ## Open items for the team
 
