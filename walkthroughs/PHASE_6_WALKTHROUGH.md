@@ -16,7 +16,7 @@ shown; `/api/explain/status` reports only how many there are.
 
 ## 1. Status
 
-Open http://localhost:8080/api/explain/status → `llm_enabled: true`, `keys_available` ≥ 1, and
+Open http://localhost:8080/api/explain/status → `llm_enabled: true` (it reads false when `PROBAHO_LLM=off` or no key is found), `keys_available` ≥ 1, and
 the model list. ☐
 
 ## 2. Generate a brief

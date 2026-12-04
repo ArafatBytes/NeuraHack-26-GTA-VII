@@ -374,6 +374,7 @@ def test_one_role_down_fuses_the_rest_with_f8_and_a_cap(role):
     assert len(q["degraded"]["notes"]) == 1 and "disabled by operator" in q["degraded"]["notes"][0]
     for i in q["items"]:
         assert "F8" in rule_ids(i) and i["confidence"] <= 0.60 and i["roles"][role]["status"] == "down"
+        assert i["review_required"] and any(f"{role} role down" in r for r in i["review_reasons"])  # losing evidence never clears a review
         assert any(f"{role} role has no reading" in c for c in i["caveats"])
     gul = by_dma(q)[GUL]
     assert gul["evidence_card"]["caveat"].startswith(f"The {role} role has no reading")

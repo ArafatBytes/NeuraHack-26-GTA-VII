@@ -214,6 +214,9 @@ def test_database_failure_never_fails_a_request(store, monkeypatch):
             from app.db import DbError
             raise DbError("boom")
 
+        def select_all(self, *a, **k):  # readable, but every write fails
+            return []
+
     store2 = Store(Path("/data/pack"), Supabase(None, None))
     store2.boot()
     store2.db = Down("http://x", "k")
@@ -223,3 +226,38 @@ def test_database_failure_never_fails_a_request(store, monkeypatch):
     store2.case_book = b
     cs.reset(store2)
     assert not b.cases and not b.audit and not b.pending
+
+
+def test_numbering_waits_for_the_stored_cases_and_owed_reset_holds_writes(monkeypatch):
+    """A failed load must not restart numbering at CASE-0001 (it would overwrite a stored case), and while a reset is
+    still owed to the database a case write must stay pending (the delayed probaho_reset would wipe it)."""
+    from app.db import DbError
+
+    stored = [{"case_id": "CASE-0007", "dma_id": "DMA-MDP-007", "status": "resolved", "opened_from": {}, "owner_role": "coordinator", "owner": "x"}]
+    state = {"up": False, "writes": 0}
+
+    class Flaky(Supabase):
+        usable = True
+
+        def select_all(self, table, **k):
+            if not state["up"]:
+                raise DbError("down")
+            return stored if table == "cases" else []
+
+        def upsert(self, *a, **k):
+            state["writes"] += 1
+
+    s2 = Store(Path("/data/pack"), Supabase(None, None))
+    s2.boot()
+    s2.db = Flaky("http://x", "k")
+    b = cs.CaseBook(s2)
+    b.load()
+    with pytest.raises(cs.CaseError) as e:
+        b.open(DMA, cs.snapshot_from_queue_item(item(DMA), "p"), "coordinator", "Rahim", None, False)
+    assert e.value.status == 503 and not b.cases
+    state["up"] = True
+    c = b.open(DMA, cs.snapshot_from_queue_item(item(DMA), "p"), "coordinator", "Rahim", None, False)
+    assert c["case_id"] == "CASE-0008" and "CASE-0007" in b.cases and c["db_sync"] == "synced"
+    s2.pending_reset = True
+    before = state["writes"]
+    assert b._persist({c["case_id"]}) == "pending" and state["writes"] == before and c["case_id"] in b.pending

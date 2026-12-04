@@ -30,7 +30,7 @@ Chaos panel → **Take a role offline** → Temporal / NRW anomaly.
 | The result line reads the real queue back: fallback, every row needs review | ☐ |
 | Command center: red banner "Degraded mode: fallback ranker in use", all 8 need review, confidence 0.30, no crews | ☐ |
 | Restore it → normal ranking returns | ☐ |
-| Take **Hydraulic** offline → fusion continues, **F8** on every item, confidence ≤ 0.60, GUL-014 still #1; restore | ☐ |
+| Take **Hydraulic** offline → fusion continues, **F8** on every item, confidence ≤ 0.60, every row review required and no crew suggested (JTR-002's pressure disagreement can no longer be seen), GUL-014 still #1; restore | ☐ |
 
 ## 3. Database outage
 
@@ -40,7 +40,7 @@ Chaos panel → **Take a role offline** → Temporal / NRW anomaly.
 |---|---|
 | The database tile reads "Supabase unreachable: running from memory", and health turns degraded | ☐ |
 | Send the invalid file on Data & ingest: 6 of 6 rows rejected, kept in memory as pending | ☐ |
-| Switch it off: "Database is connected; held rows were synced automatically." | ☐ |
+| Switch it off: "Database is connected; held rows were synced automatically." Cases opened during the outage are written too | ☐ |
 
 Without Supabase configured, the page says the platform is already memory-only. ☐
 

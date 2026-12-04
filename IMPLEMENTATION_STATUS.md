@@ -3,19 +3,22 @@
 Live tracker for `IMPLEMENTATION_PLAN.md`. Updated at the end of every phase, in the same
 commit as the code. **To resume work: read "Resume here" first.**
 
-Last updated: 2026-12-04 · Phases 0–8 on `main` (182 tests); Supabase schema re-run
+Last updated: 2026-12-04 · Phases 0–8 on `main` (183 tests); post-merge review fixes in; frontend polish in progress on `feature/frontend-polish`
 
 ---
 
 ## Resume here
 
-- **Current state:** Phases 0–8 are on `main` (API v0.5.0, 182 tests): ingest, four roles with
+- **Current state:** Phases 0–8 are on `main` (API v0.5.0, 183 tests): ingest, four roles with
   the `pattern_v2` ensemble, fusion and ranking, crews, Command Center, cases and audit, scenario
   replay A–E and B+C, grounded EN/BN briefs, Health page with chaos toggles, Prometheus metrics,
   k6 load test, docs. The team re-ran `supabase/schema.sql`; the API loads cases from Supabase.
 - **Next action:** Phase 9 (VPS deploy, demo rehearsal of Scenarios B and C); optionally a CI
   workflow.
-- **Open from review:** none. PER-10's unique index is live since the schema re-run.
+- **Open from review:** none on the backend. The six frontend fixes from the post-merge review
+  (NRW analyst as a case owner, reset confirm on Scenarios, brief panel reset on new evidence,
+  data-driven load-test and role-count text) sit in the `feature/frontend-polish` working copy
+  and land with that branch.
 
 ## Phase board
 
@@ -66,7 +69,7 @@ Last updated: 2026-12-04 · Phases 0–8 on `main` (182 tests); Supabase schema 
   C → GUL-014 0.37 and MDP-007 0.37, both frozen and review-required, no crew, ingest degraded;
   B+C = C+B; A → JTR-002 data artifact (F3), meter/billing review; D → MDP-007 demand plus loss,
   no crew before the 08:00 BST day shift (stated in the plan); E → GUL-014 #1 → #3 with F10.
-- Chaos: temporal down → fallback (all review, 0.30); hydraulic down → F8, confidence ≤ 0.60.
+- Chaos: temporal down → fallback (all review, 0.30); hydraulic down → F8, confidence ≤ 0.60, every row review required.
 - k6, 50 virtual users, 90 s, through nginx: 22,545 requests, 0.00% errors, p50 52.7 ms,
   p95 124.7 ms, p99 159 ms; `/api/queue` p95 106 ms. Every threshold passes.
 - Browser: all 8 pages at 1440×900 light and 390×844 dark, no console errors, page width equals
@@ -75,6 +78,16 @@ Last updated: 2026-12-04 · Phases 0–8 on `main` (182 tests); Supabase schema 
   and writes work", loads from Supabase and reads the `cases` tables with no errors.
 - Opus checkers reviewed each track (cases, scenarios, explain, observe, docs) after its sonnet
   builder; their fixes are in.
+- Post-merge review of a clean clone (reproduced by independent skeptics), fixed:
+  case numbering waits until the stored cases are read (503 instead of overwriting CASE-0001
+  after a boot outage); case writes wait for an owed reset; `sync_all` no longer holds the store
+  lock while it talks to Supabase (health stays responsive); rejection rows are inserted with
+  `on_conflict … ignore-duplicates`, so a retried resync cannot stall on a 409; F8 (a role down)
+  now requires review on every row, so losing the hydraulic role can no longer clear JTR-002's
+  review or raise its confidence; reset also clears the chaos switches; the database chaos
+  switch flushes held case writes; Prometheus method labels are whitelisted; nginx proxies
+  `/metrics` and waits 200 s for a brief; `/api/explain/status` reports `llm_enabled` false when
+  no key is found. 183 tests pass.
 
 ## Verified in Phase 3
 

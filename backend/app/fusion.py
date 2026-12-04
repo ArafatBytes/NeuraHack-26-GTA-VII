@@ -378,7 +378,10 @@ def rule_f8_role_down(c: Case) -> None:
         notes.append(f"{n} ({err})")
         c.caveat(f"The {n} role has no reading for this DMA ({err}); the ranking uses the remaining roles.", rule=True)
     c.caps.append(CAP_ROLE_DOWN)
-    c.fire("F8", "ROLE_DOWN", f"fused the remaining roles; confidence capped at {CAP_ROLE_DOWN:.2f}", "missing: " + "; ".join(notes))
+    # A missing role can hide a disagreement (e.g. hydraulic down removes JTR-002's conflict), so losing evidence must
+    # never clear a review: a person looks at every row until the role is back.
+    c.add_review(f"{', '.join(down)} role down: its reading, and any disagreement it would raise, is missing")
+    c.fire("F8", "ROLE_DOWN", f"fused the remaining roles; confidence capped at {CAP_ROLE_DOWN:.2f}; review required", "missing: " + "; ".join(notes))
 
 
 def rule_f6_stale_feed(c: Case) -> None:

@@ -110,6 +110,10 @@ class Supabase:
     def insert(self, table: str, rows: list[dict]) -> None:
         self._write(table, rows, "", "return=minimal")
 
+    def insert_ignore(self, table: str, rows: list[dict], on_conflict: tuple[str, ...]) -> None:
+        """Insert, skipping rows that already exist under this unique key (safe to retry)."""
+        self._write(table, rows, f"?on_conflict={','.join(on_conflict)}", "resolution=ignore-duplicates,return=minimal")
+
     def _write(self, table: str, rows: list[dict], query: str, prefer: str) -> None:
         if not rows:
             return

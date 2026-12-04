@@ -132,7 +132,7 @@ Invoke-RestMethod -Method Post http://localhost:8080/api/admin/roles/reports/dis
 | Expect | |
 |---|---|
 | Banner "Degraded mode: an intelligence role is down" with a "reports role down" pill; the ranker stays `fusion` | ☐ |
-| GUL-014 and MDP-007 now fire **F8** (a role is down) and their confidence falls to 60% | ☐ |
+| Every DMA fires **F8** (a role is down): GUL-014 and MDP-007 fall to 60% confidence, every row is **review required** ("reports role down: its reading, and any disagreement it would raise, is missing") and no crew is suggested | ☐ |
 
 ```powershell
 Invoke-RestMethod -Method Post http://localhost:8080/api/admin/roles/reports/enable

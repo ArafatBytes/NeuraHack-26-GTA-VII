@@ -56,6 +56,7 @@ _roles: dict[str, dict] = {}
 _ingest = {"batches": 0, "accepted": 0, "rejected": 0}
 _fusion: dict = {"recomputes": 0, "last_ms": None, "ranker": None, "policy_version": None}
 CHAOS_FLAGS = {"db_down": False}
+METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}  # anything else is "OTHER", so a client cannot mint label series
 
 
 # ---------- request metrics ----------
@@ -83,8 +84,9 @@ class MetricsMiddleware:
         finally:
             route = getattr(scope.get("route"), "path", None) or "unmatched"  # template, so /dmas/{id} is one series
             dt = time.perf_counter() - t0
-            HTTP_REQS.labels(scope["method"], route, str(status)).inc()
-            HTTP_LAT.labels(scope["method"], route).observe(dt)
+            method = scope["method"] if scope["method"] in METHODS else "OTHER"
+            HTTP_REQS.labels(method, route, str(status)).inc()
+            HTTP_LAT.labels(method, route).observe(dt)
             with _lock:
                 _REQS.append((time.monotonic(), route, status, dt * 1000))
 
@@ -223,9 +225,13 @@ def chaos_db(body: DbChaos) -> dict:
     result: dict = {"synced": False}
     if store.db.enabled:
         store.db.check()  # goes through the wrapper: unreachable while down, a real probe when restored
-        if store.db.usable and (store.pending_sync or store.pending_reset or store.seeded_offline):
+        if store.db.usable and store.db_state()["pending_sync"]:  # includes case writes held during the outage
+            from . import cases
+
             try:
-                result["synced"] = bool(store.sync_all().get("synced"))
+                if store.pending_sync or store.pending_reset or store.seeded_offline:
+                    store.sync_all()
+                result["synced"] = cases.flush(store) == "synced" and not store.db_state()["pending_sync"]
             except Exception as e:  # noqa: BLE001 — report, do not 500: the watcher retries
                 result["error"] = f"{type(e).__name__}: {str(e)[:200]}"
     else:

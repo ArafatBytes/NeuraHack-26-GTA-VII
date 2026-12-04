@@ -315,7 +315,10 @@ def ingest_sample(name: str) -> dict:
 
 @app.post("/api/admin/reset")
 def admin_reset() -> dict:
+    global disabled_roles
     t0 = time.perf_counter()
+    disabled_roles = set()  # baseline means every role on and no simulated outage
+    observability.CHAOS_FLAGS["db_down"] = False
     store.reset()
     cases_mod.reset(store)
     return {"reset": True, "ms": round((time.perf_counter() - t0) * 1000), "summary": store.summary()}
