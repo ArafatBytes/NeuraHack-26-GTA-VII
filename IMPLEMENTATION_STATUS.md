@@ -12,8 +12,10 @@ Last updated: 2026-12-04 · after Phase 0, revision 3 (design pass: type, Dhaka 
 - **Current state:** Phase 0 complete and pushed, including the team's first review round
   (light theme by default with a dark toggle, new typefaces, hero overflow fix). Waiting for
   approval to start Phase 1.
-- **Next action:** Phase 1 — Supabase schema, ingest + validation + rejection log, history
-  generator, platform clock, Ingest Monitor page (plan §4 and §9).
+- **Ready for Phase 1 and 2:** generated live history and the feature module (see "What exists
+  now"). Nothing in the API loads them yet.
+- **Next action:** Phase 1 — Supabase schema, ingest + validation + rejection log, loading the
+  generated history, platform clock, Ingest Monitor page (plan §4 and §9).
 - **Blocked on:** nothing. Supabase and OpenRouter keys are in `.env` and verified. During
   Phase 1 someone must run `supabase/schema.sql` once in the Supabase SQL editor.
 
@@ -44,6 +46,9 @@ Last updated: 2026-12-04 · after Phase 0, revision 3 (design pass: type, Dhaka 
 | Theme | Light by default; sun/moon toggle in the navbar; choice stored in `localStorage` (`probaho-theme`) and applied before first paint. All colours are CSS tokens in `frontend/src/index.css`; the 3D scene has one palette per theme in `HeroScene.tsx` |
 | Typefaces | Bricolage Grotesque (headings), Plus Jakarta Sans (UI/body), JetBrains Mono (labels, IDs, metrics), Instrument Serif italic (accent words), Anek Bangla (Bangla) — self-hosted via `@fontsource`, no CDN |
 | Landing page | 3D Dhaka scene (painted apartment blocks with rooftop water tanks, street grid with buses, CNGs and rickshaws, trees, river with embankment and boats, mosque, overhead water tanks; 8 DMAs snapped to street junctions, mains along streets, 2 flagged with droplet fountains; lit windows in dark theme) · motto marquee · signal cards with visuals drawn from Data_Pack rows · 4 role cards flowing into the fusion panel · interactive queue-item preview (live/stale feed, EN/বাংলা) · scenario cards A–E · personas, workflow stepper and guardrails · live terminal status panel |
+| Live history | `backend/app/data/live_history.csv`: 60 generated normal days for each of the 8 DMAs, labelled `generated_v1` |
+| Features | `backend/app/features.py`: per-DMA baselines and 13 features, shared by the app and the offline generator |
+| Data generator | `Gemma-Bhai/generate_data.py`: rebuilds the live history and the offline training / shifted-test corpora, then runs 12 checks. Method in `Gemma-Bhai/DATA_NOTE.md` |
 | Config | `.env.example` lists every variable; `.env` is git-ignored; nothing secret in the repo |
 
 ## Verified in Phase 0

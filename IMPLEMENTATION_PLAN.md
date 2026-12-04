@@ -65,7 +65,7 @@ Consequence: the generated baseline for GUL-014 must sit at ~18.2 kL/h so the up
 | 10 | `language` labels are wrong (Banglish labelled `en`, e.g. `Mirpur 10 e shower e pani kom`). | Detect language ourselves (script + Banglish lexicon); keep the supplied label, store `language_detected`, show the mismatch. |
 | 11 | `duplicate_of` set on only some duplicates. | Explicit links are honoured; the rest come from text + time + place similarity. |
 | 12 | `RPT-B-0006` says "waterlogging or no water" — self-contradictory report. | Category `ambiguous`; counts toward volume, not toward the "no water" cluster's strength. |
-| 13 | A viral post: 7 of 10 burst reports are `social`, 5 share one text. | **Effective independent reports** = clusters weighted by channel diversity and source credibility, not raw count. |
+| 13 | A viral post: 8 of 10 burst reports are `social`, 4 share one text. | **Effective independent reports** = clusters weighted by channel diversity and source credibility, not raw count. |
 | 14 | `assignee_role` is the literal string `null`; flags are a string in CSV, array in schema; empty `ts_end` = ongoing event. | Normalized at ingest (documented coercions), then validated against the schema. |
 | 15 | Billing batch: consumption ↑, inflow flat, loss negative. | Detected from the **signature**, with the `billing_batch` flag as corroboration (works even if the flag is missing). |
 | 16 | Scenario D: demand surge on top of a leak. | Decompose Δinflow into Δdemand + Δloss; night flow stays elevated under the surge → two-cause narrative. |
@@ -196,11 +196,15 @@ Sources: [Frontiers in Water 2025 — MNF/night consumption](https://www.frontie
   rows untouched; generated rows carry `is_generated = true`, `source = generated_v1`.
 - Level anchored to each DMA's first clean starter row; weekly seasonality + small Gaussian
   noise; fixed seed (reproducible); night flow kept below inflow/24.
-- A few labelled historical events per DMA (monthly billing batch, a short heat surge, one
-  past repaired leak) so the pattern classifier has training examples. These labels are
-  **ours**, used for training; the organizers' `ground_truth_tag` is used for validation only.
-- Baselines use median/MAD over the last 28 clean days and exclude flagged rows, so injected
-  events cannot contaminate them.
+- The live history contains **normal behaviour only**. Labelled events for the pattern
+  classifier live in a separate corpus of fictional DMAs (`Gemma-Bhai/generate_data.py`) that is
+  never loaded into the app. Those labels are **ours**, used for training; the organizers'
+  `ground_truth_tag` is used for validation only.
+- Baselines use median/MAD over 28 clean days ending 8 days before the scored day. Flagged rows
+  and days that already look like a suspected loss are skipped, so a long-running leak cannot
+  become its own baseline.
+- Files: `backend/app/data/live_history.csv` (data), `backend/app/features.py` (baselines and
+  features, shared by training and the app), `Gemma-Bhai/DATA_NOTE.md` (method).
 - Charts draw generated history in a different style with a legend.
 
 ---
@@ -212,8 +216,11 @@ Every role returns the same envelope: `score (0–1)`, `confidence (0–1)`, `st
 
 ### 5.1 Role 1 — Temporal / NRW anomaly (statistics + ML)
 
-- Per-DMA 28-day robust baseline (median/MAD) for night flow, inflow, consumption, apparent loss.
-- **CUSUM** on night flow for slow drift ("rising for a week"); robust z-score for step changes.
+- Per-DMA 28-day robust baseline (median/MAD) for night flow, inflow, consumption, apparent loss,
+  computed by `backend/app/features.py`. Model inputs are changes against that baseline, never
+  levels such as loss / inflow, which cause false alarms on DMAs unlike the training ones.
+- **CUSUM** on night flow for slow drift ("rising for a week"), restarted when a leak work order
+  closes (pass `repairs` to `compute_features`); robust z-score for step changes.
 - **IsolationForest** on `[night-flow ratio, loss ratio, consumption ratio, inflow ratio]`.
 - **Pattern classifier** (signature rules + a small sklearn model trained on generated labels):
   `physical_loss_suspected` · `billing_artifact` · `demand_surge` · `demand_plus_loss` · `normal`.

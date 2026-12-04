@@ -10,3 +10,12 @@ __pycache__/
 __MACOSX/
 shots/
 *.log
+
+nakib_instructions.md
+review/
+
+# Large generated training corpora (reproducible from Gemma-Bhai/generate_data.py, fixed seed)
+Gemma-Bhai/training_raw.csv
+Gemma-Bhai/training_features.csv
+Gemma-Bhai/shifted_test_raw.csv
+Gemma-Bhai/shifted_test_features.csv

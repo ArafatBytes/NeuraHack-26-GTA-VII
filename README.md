@@ -34,7 +34,8 @@ API container; `/api/health` reports whether it was found.
 | `IMPLEMENTATION_PLAN.md` | Analysis of the problem and data, architecture, intelligence design, phases |
 | `IMPLEMENTATION_STATUS.md` | What is built, what is next, decisions made |
 | `walkthroughs/` | Step-by-step test scripts with expected results, one per phase |
-| `backend/` | FastAPI service |
+| `backend/` | FastAPI service, feature module and generated live history |
+| `Gemma-Bhai/` | Synthetic data generator, data note and data-pack analysis (offline only) |
 | `frontend/` | React + Vite app (landing page now; operator app in later phases) |
 | `Data_Pack/` | Organizers' schemas, samples and scenarios (unchanged) |
 | `docker-compose.yml` | The whole platform |

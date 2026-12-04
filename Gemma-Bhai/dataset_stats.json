@@ -1,0 +1,919 @@
+{
+  "inventory": {
+    "samples/dma_master.csv": 8,
+    "samples/dma_metrics.csv": 17,
+    "samples/citizen_reports.csv": 5,
+    "samples/work_orders.csv": 4,
+    "samples/pressure_events.csv": 3,
+    "samples/critical_sites.csv": 5,
+    "samples/crews.csv": 5,
+    "samples/landmark_gazetteer.csv": 8,
+    "samples/holdout_injection.csv": 2,
+    "samples/invalid_ingest.csv": 6,
+    "samples/dma_boundaries.geojson(features)": 2,
+    "scenario_a/dma_metrics_overlay.csv": 1,
+    "scenario_b/citizen_reports_burst.csv": 10,
+    "scenario_b/dma_metrics_overlay.csv": 1,
+    "scenario_c/sensors": 3,
+    "scenario_c/dma_metric_overlay": 2,
+    "scenario_d/dma_metrics_overlay.csv": 2,
+    "scenario_e/dma_metrics_normalize.csv": 1,
+    "scenario_e/work_order_update.json": 1
+  },
+  "dma_master": {
+    "count": 8,
+    "zone_codes": {
+      "GUL": 1,
+      "DHN": 1,
+      "MDP": 2,
+      "UTT": 1,
+      "JTR": 1,
+      "BRD": 1,
+      "MOT": 1
+    },
+    "population_est": {
+      "n": 8,
+      "min": 12000.0,
+      "max": 61000.0,
+      "mean": 39375.0,
+      "std": 15610.7792,
+      "median": 40000.0,
+      "mad": 10000.0,
+      "sum": 315000.0,
+      "cv": 0.3965
+    },
+    "pipe_km_est": {
+      "n": 8,
+      "min": 8.3,
+      "max": 24.5,
+      "mean": 16.3875,
+      "std": 5.6431,
+      "median": 16.65,
+      "mad": 4.8,
+      "sum": 131.1,
+      "cv": 0.3444
+    },
+    "pop_per_pipe_km": {
+      "n": 8,
+      "min": 1445.7831,
+      "max": 2636.3636,
+      "mean": 2349.2688,
+      "std": 377.2044,
+      "median": 2494.898,
+      "mad": 59.2986,
+      "sum": 18794.1505,
+      "cv": 0.1606
+    },
+    "boundary_polygons_present": 2,
+    "boundary_polygons_missing": [
+      "DMA-BRD-005",
+      "DMA-DHN-003",
+      "DMA-JTR-002",
+      "DMA-MDP-019",
+      "DMA-MOT-012",
+      "DMA-UTT-011"
+    ],
+    "provided_polygon_dimensions": [
+      {
+        "dma_id": "DMA-GUL-014",
+        "dlon": 0.005,
+        "dlat": 0.005,
+        "width_m": 508.9,
+        "height_m": 556.0,
+        "area_km2": 0.2829
+      },
+      {
+        "dma_id": "DMA-MDP-007",
+        "dlon": 0.005,
+        "dlat": 0.005,
+        "width_m": 508.7,
+        "height_m": 556.0,
+        "area_km2": 0.2828
+      }
+    ],
+    "critical_sites_total": 5,
+    "critical_sites_by_type": {
+      "clinic": 2,
+      "school": 2,
+      "hospital": 1
+    },
+    "dmas_with_zero_critical_sites": [
+      "DMA-BRD-005",
+      "DMA-MDP-019",
+      "DMA-MOT-012",
+      "DMA-UTT-011"
+    ],
+    "critical_site_distances_m": [
+      {
+        "site_id": "SITE-001",
+        "dma_id": "DMA-GUL-014",
+        "site_type": "clinic",
+        "dist_to_centroid_m": 146.7
+      },
+      {
+        "site_id": "SITE-002",
+        "dma_id": "DMA-GUL-014",
+        "site_type": "school",
+        "dist_to_centroid_m": 240.3
+      },
+      {
+        "site_id": "SITE-003",
+        "dma_id": "DMA-DHN-003",
+        "site_type": "clinic",
+        "dist_to_centroid_m": 187.8
+      },
+      {
+        "site_id": "SITE-004",
+        "dma_id": "DMA-MDP-007",
+        "site_type": "school",
+        "dist_to_centroid_m": 129.0
+      },
+      {
+        "site_id": "SITE-005",
+        "dma_id": "DMA-JTR-002",
+        "site_type": "hospital",
+        "dist_to_centroid_m": 143.0
+      }
+    ]
+  },
+  "dma_metrics_starter": {
+    "total_rows": 17,
+    "dmas_with_4_days": [
+      "DMA-DHN-003",
+      "DMA-GUL-014",
+      "DMA-MDP-007"
+    ],
+    "dmas_with_1_day": [
+      "DMA-BRD-005",
+      "DMA-JTR-002",
+      "DMA-MDP-019",
+      "DMA-MOT-012",
+      "DMA-UTT-011"
+    ],
+    "global_consumption_kl": {
+      "n": 17,
+      "min": 238.0,
+      "max": 706.0,
+      "mean": 511.4118,
+      "std": 141.3898,
+      "median": 520.8,
+      "mad": 138.3,
+      "sum": 8694.0,
+      "cv": 0.2765
+    },
+    "global_night_flow_kl_h": {
+      "n": 17,
+      "min": 7.1,
+      "max": 23.4,
+      "mean": 15.3941,
+      "std": 4.8059,
+      "median": 15.0,
+      "mad": 3.2,
+      "sum": 261.7,
+      "cv": 0.3122
+    },
+    "global_inflow_kl": {
+      "n": 17,
+      "min": 250.0,
+      "max": 778.0,
+      "mean": 541.1588,
+      "std": 170.5784,
+      "median": 520.0,
+      "mad": 128.8,
+      "sum": 9199.7,
+      "cv": 0.3152
+    },
+    "global_apparent_loss_kl": {
+      "n": 17,
+      "min": -129.3,
+      "max": 160.0,
+      "mean": 29.7471,
+      "std": 63.3176,
+      "median": 12.0,
+      "mad": 5.0,
+      "sum": 505.7,
+      "cv": 2.1285
+    },
+    "global_lpd_per_capita": {
+      "n": 17,
+      "min": 9.27,
+      "max": 19.83,
+      "mean": 13.0918,
+      "std": 3.4387,
+      "median": 12.29,
+      "mad": 2.62,
+      "sum": 222.56,
+      "cv": 0.2627
+    },
+    "global_nf_share_pct": {
+      "n": 17,
+      "min": 51.0,
+      "max": 78.55,
+      "mean": 68.7294,
+      "std": 7.6692,
+      "median": 68.16,
+      "mad": 6.79,
+      "sum": 1168.4,
+      "cv": 0.1116
+    },
+    "invariant_nf_lt_inflow_div_24_violations": [],
+    "per_dma": {
+      "DMA-GUL-014": {
+        "total_rows": 4,
+        "clean_rows": 4,
+        "date_range": [
+          "2025-11-28",
+          "2025-12-01"
+        ],
+        "night_flow_kl_h": {
+          "n": 4,
+          "min": 18.2,
+          "max": 21.5,
+          "mean": 19.65,
+          "std": 1.3964,
+          "median": 19.45,
+          "mad": 0.8,
+          "sum": 78.6,
+          "cv": 0.0711
+        },
+        "inflow_kl": {
+          "n": 4,
+          "min": 735.0,
+          "max": 778.0,
+          "mean": 754.75,
+          "std": 18.3371,
+          "median": 753.0,
+          "mad": 12.0,
+          "sum": 3019.0,
+          "cv": 0.0243
+        },
+        "metered_consumption_kl": {
+          "n": 4,
+          "min": 700.0,
+          "max": 706.0,
+          "mean": 703.75,
+          "std": 2.63,
+          "median": 704.5,
+          "mad": 1.0,
+          "sum": 2815.0,
+          "cv": 0.0037
+        },
+        "apparent_loss_kl": {
+          "n": 4,
+          "min": 35.0,
+          "max": 72.0,
+          "mean": 51.0,
+          "std": 16.2686,
+          "median": 48.5,
+          "mad": 10.0,
+          "sum": 204.0,
+          "cv": 0.319
+        },
+        "lpd_per_capita_first_day": 16.67,
+        "nf_share_pct_first_day": 59.43,
+        "tags": {
+          "normal_untagged": 3,
+          "physical_leak_onset": 1
+        }
+      },
+      "DMA-DHN-003": {
+        "total_rows": 4,
+        "clean_rows": 3,
+        "date_range": [
+          "2025-11-28",
+          "2025-12-01"
+        ],
+        "night_flow_kl_h": {
+          "n": 4,
+          "min": 12.3,
+          "max": 12.5,
+          "mean": 12.4,
+          "std": 0.0816,
+          "median": 12.4,
+          "mad": 0.05,
+          "sum": 49.6,
+          "cv": 0.0066
+        },
+        "inflow_kl": {
+          "n": 4,
+          "min": 390.0,
+          "max": 392.0,
+          "mean": 391.175,
+          "std": 0.85,
+          "median": 391.35,
+          "mad": 0.4,
+          "sum": 1564.7,
+          "cv": 0.0022
+        },
+        "metered_consumption_kl": {
+          "n": 4,
+          "min": 380.2,
+          "max": 520.8,
+          "mean": 416.125,
+          "std": 69.7898,
+          "median": 381.75,
+          "mad": 1.15,
+          "sum": 1664.5,
+          "cv": 0.1677
+        },
+        "apparent_loss_kl": {
+          "n": 4,
+          "min": -129.3,
+          "max": 10.2,
+          "mean": -24.95,
+          "std": 69.5673,
+          "median": 9.65,
+          "mad": 0.35,
+          "sum": -99.8,
+          "cv": -2.7883
+        },
+        "lpd_per_capita_first_day": 12.26,
+        "nf_share_pct_first_day": 76.31,
+        "tags": {
+          "normal_untagged": 3,
+          "billing_batch_artifact": 1
+        }
+      },
+      "DMA-MDP-007": {
+        "total_rows": 4,
+        "clean_rows": 4,
+        "date_range": [
+          "2025-11-28",
+          "2025-12-01"
+        ],
+        "night_flow_kl_h": {
+          "n": 4,
+          "min": 15.0,
+          "max": 23.4,
+          "mean": 19.1,
+          "std": 4.626,
+          "median": 19.0,
+          "mad": 3.9,
+          "sum": 76.4,
+          "cv": 0.2422
+        },
+        "inflow_kl": {
+          "n": 4,
+          "min": 520.0,
+          "max": 715.0,
+          "mean": 625.25,
+          "std": 100.8344,
+          "median": 633.0,
+          "mad": 78.5,
+          "sum": 2501.0,
+          "cv": 0.1613
+        },
+        "metered_consumption_kl": {
+          "n": 4,
+          "min": 510.0,
+          "max": 555.0,
+          "mean": 541.375,
+          "std": 21.1162,
+          "median": 550.25,
+          "mad": 3.5,
+          "sum": 2165.5,
+          "cv": 0.039
+        },
+        "apparent_loss_kl": {
+          "n": 4,
+          "min": 10.0,
+          "max": 160.0,
+          "mean": 83.875,
+          "std": 85.3233,
+          "median": 82.75,
+          "mad": 72.75,
+          "sum": 335.5,
+          "cv": 1.0173
+        },
+        "lpd_per_capita_first_day": 9.27,
+        "nf_share_pct_first_day": 69.23,
+        "tags": {
+          "normal_untagged": 1,
+          "heat_demand_surge": 1,
+          "physical_leak_onset": 2
+        }
+      },
+      "DMA-JTR-002": {
+        "total_rows": 1,
+        "clean_rows": 1,
+        "date_range": [
+          "2025-12-01",
+          "2025-12-01"
+        ],
+        "night_flow_kl_h": {
+          "n": 1,
+          "min": 14.1,
+          "max": 14.1,
+          "mean": 14.1,
+          "std": 0.0,
+          "median": 14.1,
+          "mad": 0.0,
+          "sum": 14.1,
+          "cv": 0.0
+        },
+        "inflow_kl": {
+          "n": 1,
+          "min": 460.0,
+          "max": 460.0,
+          "mean": 460.0,
+          "std": 0.0,
+          "median": 460.0,
+          "mad": 0.0,
+          "sum": 460.0,
+          "cv": 0.0
+        },
+        "metered_consumption_kl": {
+          "n": 1,
+          "min": 445.0,
+          "max": 445.0,
+          "mean": 445.0,
+          "std": 0.0,
+          "median": 445.0,
+          "mad": 0.0,
+          "sum": 445.0,
+          "cv": 0.0
+        },
+        "apparent_loss_kl": {
+          "n": 1,
+          "min": 15.0,
+          "max": 15.0,
+          "mean": 15.0,
+          "std": 0.0,
+          "median": 15.0,
+          "mad": 0.0,
+          "sum": 15.0,
+          "cv": 0.0
+        },
+        "lpd_per_capita_first_day": 9.47,
+        "nf_share_pct_first_day": 73.57,
+        "tags": {
+          "normal_untagged": 1
+        }
+      },
+      "DMA-UTT-011": {
+        "total_rows": 1,
+        "clean_rows": 1,
+        "date_range": [
+          "2025-12-01",
+          "2025-12-01"
+        ],
+        "night_flow_kl_h": {
+          "n": 1,
+          "min": 11.2,
+          "max": 11.2,
+          "mean": 11.2,
+          "std": 0.0,
+          "median": 11.2,
+          "mad": 0.0,
+          "sum": 11.2,
+          "cv": 0.0
+        },
+        "inflow_kl": {
+          "n": 1,
+          "min": 405.0,
+          "max": 405.0,
+          "mean": 405.0,
+          "std": 0.0,
+          "median": 405.0,
+          "mad": 0.0,
+          "sum": 405.0,
+          "cv": 0.0
+        },
+        "metered_consumption_kl": {
+          "n": 1,
+          "min": 398.0,
+          "max": 398.0,
+          "mean": 398.0,
+          "std": 0.0,
+          "median": 398.0,
+          "mad": 0.0,
+          "sum": 398.0,
+          "cv": 0.0
+        },
+        "apparent_loss_kl": {
+          "n": 1,
+          "min": 7.0,
+          "max": 7.0,
+          "mean": 7.0,
+          "std": 0.0,
+          "median": 7.0,
+          "mad": 0.0,
+          "sum": 7.0,
+          "cv": 0.0
+        },
+        "lpd_per_capita_first_day": 10.47,
+        "nf_share_pct_first_day": 66.37,
+        "tags": {
+          "normal_untagged": 1
+        }
+      },
+      "DMA-BRD-005": {
+        "total_rows": 1,
+        "clean_rows": 1,
+        "date_range": [
+          "2025-12-01",
+          "2025-12-01"
+        ],
+        "night_flow_kl_h": {
+          "n": 1,
+          "min": 8.5,
+          "max": 8.5,
+          "mean": 8.5,
+          "std": 0.0,
+          "median": 8.5,
+          "mad": 0.0,
+          "sum": 8.5,
+          "cv": 0.0
+        },
+        "inflow_kl": {
+          "n": 1,
+          "min": 400.0,
+          "max": 400.0,
+          "mean": 400.0,
+          "std": 0.0,
+          "median": 400.0,
+          "mad": 0.0,
+          "sum": 400.0,
+          "cv": 0.0
+        },
+        "metered_consumption_kl": {
+          "n": 1,
+          "min": 378.0,
+          "max": 378.0,
+          "mean": 378.0,
+          "std": 0.0,
+          "median": 378.0,
+          "mad": 0.0,
+          "sum": 378.0,
+          "cv": 0.0
+        },
+        "apparent_loss_kl": {
+          "n": 1,
+          "min": 22.0,
+          "max": 22.0,
+          "mean": 22.0,
+          "std": 0.0,
+          "median": 22.0,
+          "mad": 0.0,
+          "sum": 22.0,
+          "cv": 0.0
+        },
+        "lpd_per_capita_first_day": 13.03,
+        "nf_share_pct_first_day": 51.0,
+        "tags": {
+          "normal_untagged": 1
+        }
+      },
+      "DMA-MOT-012": {
+        "total_rows": 1,
+        "clean_rows": 1,
+        "date_range": [
+          "2025-12-01",
+          "2025-12-01"
+        ],
+        "night_flow_kl_h": {
+          "n": 1,
+          "min": 7.1,
+          "max": 7.1,
+          "mean": 7.1,
+          "std": 0.0,
+          "median": 7.1,
+          "mad": 0.0,
+          "sum": 7.1,
+          "cv": 0.0
+        },
+        "inflow_kl": {
+          "n": 1,
+          "min": 250.0,
+          "max": 250.0,
+          "mean": 250.0,
+          "std": 0.0,
+          "median": 250.0,
+          "mad": 0.0,
+          "sum": 250.0,
+          "cv": 0.0
+        },
+        "metered_consumption_kl": {
+          "n": 1,
+          "min": 238.0,
+          "max": 238.0,
+          "mean": 238.0,
+          "std": 0.0,
+          "median": 238.0,
+          "mad": 0.0,
+          "sum": 238.0,
+          "cv": 0.0
+        },
+        "apparent_loss_kl": {
+          "n": 1,
+          "min": 12.0,
+          "max": 12.0,
+          "mean": 12.0,
+          "std": 0.0,
+          "median": 12.0,
+          "mad": 0.0,
+          "sum": 12.0,
+          "cv": 0.0
+        },
+        "lpd_per_capita_first_day": 19.83,
+        "nf_share_pct_first_day": 68.16,
+        "tags": {
+          "normal_untagged": 1
+        }
+      },
+      "DMA-MDP-019": {
+        "total_rows": 1,
+        "clean_rows": 1,
+        "date_range": [
+          "2025-12-01",
+          "2025-12-01"
+        ],
+        "night_flow_kl_h": {
+          "n": 1,
+          "min": 16.2,
+          "max": 16.2,
+          "mean": 16.2,
+          "std": 0.0,
+          "median": 16.2,
+          "mad": 0.0,
+          "sum": 16.2,
+          "cv": 0.0
+        },
+        "inflow_kl": {
+          "n": 1,
+          "min": 600.0,
+          "max": 600.0,
+          "mean": 600.0,
+          "std": 0.0,
+          "median": 600.0,
+          "mad": 0.0,
+          "sum": 600.0,
+          "cv": 0.0
+        },
+        "metered_consumption_kl": {
+          "n": 1,
+          "min": 590.0,
+          "max": 590.0,
+          "mean": 590.0,
+          "std": 0.0,
+          "median": 590.0,
+          "mad": 0.0,
+          "sum": 590.0,
+          "cv": 0.0
+        },
+        "apparent_loss_kl": {
+          "n": 1,
+          "min": 10.0,
+          "max": 10.0,
+          "mean": 10.0,
+          "std": 0.0,
+          "median": 10.0,
+          "mad": 0.0,
+          "sum": 10.0,
+          "cv": 0.0
+        },
+        "lpd_per_capita_first_day": 9.67,
+        "nf_share_pct_first_day": 64.8,
+        "tags": {
+          "normal_untagged": 1
+        }
+      }
+    },
+    "ground_truth_tags_starter": {
+      "normal_untagged": 12,
+      "physical_leak_onset": 3,
+      "billing_batch_artifact": 1,
+      "heat_demand_surge": 1
+    },
+    "ground_truth_tags_scenarios": {
+      "billing_batch_artifact": 1,
+      "normal_untagged": 2,
+      "physical_leak_onset": 1,
+      "heat_demand_surge": 1
+    },
+    "ground_truth_tags_holdout": {
+      "physical_leak_onset": 1,
+      "ok": 1
+    }
+  },
+  "citizen_reports_starter": {
+    "count": 5,
+    "time_span_minutes": 4604.0,
+    "channels": {
+      "social": 2,
+      "app": 1,
+      "call_center": 1,
+      "ward_booth": 1
+    },
+    "declared_languages": {
+      "bn": 1,
+      "en": 3,
+      "mixed": 1
+    },
+    "detected_languages": {
+      "bn_script": 2,
+      "en_latin": 1,
+      "banglish_latin": 2
+    },
+    "language_mismatches": [
+      {
+        "report_id": "RPT-1010",
+        "declared": "en",
+        "detected": "banglish_latin",
+        "text": "Mirpur 10 e shower e pani kom"
+      },
+      {
+        "report_id": "RPT-1020",
+        "declared": "en",
+        "detected": "banglish_latin",
+        "text": "Dhanmondi road e matro trickle"
+      }
+    ],
+    "missing_dma_id_hint": 0,
+    "missing_lat_lon": 1,
+    "explicit_duplicate_of": 1,
+    "dma_hint_distribution": {
+      "DMA-GUL-014": 3,
+      "DMA-MDP-007": 1,
+      "DMA-DHN-003": 1
+    }
+  },
+  "citizen_reports_scenario_b": {
+    "count": 10,
+    "time_span_minutes": 18.0,
+    "channels": {
+      "social": 8,
+      "app": 1,
+      "call_center": 1
+    },
+    "declared_languages": {
+      "bn": 6,
+      "en": 4
+    },
+    "detected_languages": {
+      "bn_script": 6,
+      "en_latin": 4
+    },
+    "language_mismatches": [],
+    "missing_dma_id_hint": 3,
+    "missing_lat_lon": 7,
+    "explicit_duplicate_of": 4,
+    "dma_hint_distribution": {
+      "DMA-DHN-003": 7,
+      "MISSING": 3
+    }
+  },
+  "gazetteer": {
+    "rows": 8,
+    "total_aliases": 33,
+    "dmas_covered": 8,
+    "ambiguous_exact_aliases": {}
+  },
+  "pressure_events": {
+    "count": 3,
+    "dmas_with_sensors_or_events": [
+      "DMA-DHN-003",
+      "DMA-GUL-014",
+      "DMA-MDP-007"
+    ],
+    "dmas_without_any_pressure_data": [
+      "DMA-BRD-005",
+      "DMA-JTR-002",
+      "DMA-MDP-019",
+      "DMA-MOT-012",
+      "DMA-UTT-011"
+    ],
+    "ongoing_count": 1,
+    "pressure_kpa_stats": {
+      "n": 3,
+      "min": 128.0,
+      "max": 155.0,
+      "mean": 141.6667,
+      "std": 13.5031,
+      "median": 142.0,
+      "mad": 13.0,
+      "sum": 425.0,
+      "cv": 0.0953
+    }
+  },
+  "work_orders": {
+    "count": 4,
+    "dmas_with_work_orders": [
+      "DMA-DHN-003",
+      "DMA-GUL-014",
+      "DMA-JTR-002",
+      "DMA-MDP-007"
+    ],
+    "dmas_without_work_orders": [
+      "DMA-BRD-005",
+      "DMA-MDP-019",
+      "DMA-MOT-012",
+      "DMA-UTT-011"
+    ],
+    "null_literal_assignee_role": 2,
+    "sla_hours_remaining": {
+      "n": 4,
+      "min": 36.0,
+      "max": 120.0,
+      "mean": 69.0,
+      "std": 37.1484,
+      "median": 60.0,
+      "mad": 18.0,
+      "sum": 276.0,
+      "cv": 0.5384
+    }
+  },
+  "crews": {
+    "count": 5,
+    "by_status": {
+      "available": 1,
+      "busy": 1,
+      "off_shift": 3
+    },
+    "by_shift": {
+      "night": 2,
+      "day": 3
+    },
+    "by_type": {
+      "acoustic_survey": 2,
+      "excavation_repair": 1,
+      "pressure_survey": 1,
+      "meter_audit": 1
+    },
+    "total_available_night_capacity": 2
+  },
+  "holdout_injection": {
+    "rows": 2,
+    "columns": [
+      "dma_id",
+      "ts",
+      "night_flow_kl_h",
+      "ground_truth_tag",
+      "notes_for_team_validation"
+    ],
+    "missing_required_schema_fields": [
+      "metered_consumption_kl",
+      "data_quality_flags",
+      "inflow_kl (optional in schema but needed for loss)"
+    ]
+  },
+  "invalid_ingest": {
+    "rows": 6,
+    "rows_detail": [
+      {
+        "dma_id": "DMA-GUL-014",
+        "ts": "2025-12-02T00:00:00Z",
+        "metered_consumption_kl": "-50.0",
+        "night_flow_kl_h": "18.9",
+        "inflow_kl": "745.0",
+        "data_quality_flags": "ok",
+        "ground_truth_tag": ""
+      },
+      {
+        "dma_id": "DMA-GUL-014",
+        "ts": "not-a-timestamp",
+        "metered_consumption_kl": "707.0",
+        "night_flow_kl_h": "18.9",
+        "inflow_kl": "745.0",
+        "data_quality_flags": "ok",
+        "ground_truth_tag": ""
+      },
+      {
+        "dma_id": "DMA-XXX-999",
+        "ts": "2025-12-02T00:00:00Z",
+        "metered_consumption_kl": "707.0",
+        "night_flow_kl_h": "18.9",
+        "inflow_kl": "745.0",
+        "data_quality_flags": "ok",
+        "ground_truth_tag": ""
+      },
+      {
+        "dma_id": "DMA-DHN-003",
+        "ts": "2025-12-02T00:00:00Z",
+        "metered_consumption_kl": "382.5",
+        "night_flow_kl_h": "12.4",
+        "inflow_kl": "392.0",
+        "data_quality_flags": "unknown_flag",
+        "ground_truth_tag": ""
+      },
+      {
+        "dma_id": "DMA-MDP-007",
+        "ts": "2025-12-02T00:00:00Z",
+        "metered_consumption_kl": "abc",
+        "night_flow_kl_h": "23.4",
+        "inflow_kl": "715.0",
+        "data_quality_flags": "ok",
+        "ground_truth_tag": ""
+      },
+      {
+        "dma_id": "",
+        "ts": "2025-12-02T00:00:00Z",
+        "metered_consumption_kl": "400.0",
+        "night_flow_kl_h": "15.0",
+        "inflow_kl": "410.0",
+        "data_quality_flags": "ok",
+        "ground_truth_tag": ""
+      }
+    ]
+  }
+}
