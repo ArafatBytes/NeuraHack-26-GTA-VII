@@ -34,7 +34,8 @@ function summarize(health: Health | null, down: boolean) {
   if (health.ranker && health.ranker !== 'fusion') why.push(`Ranking by the ${health.ranker} ranker`)
   if (health.global_ingest_status && health.global_ingest_status !== 'ok') why.push(`Ingest is ${health.global_ingest_status}`)
   if (health.db.status === 'unreachable' || health.db.status === 'schema_missing') why.push(DB_TEXT[health.db.status].text)
-  if (health.db.pending_sync) why.push('Some rows are not yet written to Supabase')
+  // with no database configured the flag stays on for ever and means nothing
+  if (health.db.status === 'connected' && health.db.pending_sync) why.push('Some rows are not yet written to Supabase')
   if (health.status !== 'ok' && !why.length) why.push('The API reports a degraded state')
   return why.length ? { word: 'Degraded', tone: 'warn', why } : { word: 'Live', tone: 'ok', why }
 }
@@ -147,7 +148,7 @@ function Palette({ open, onClose, theme, toggleTheme }: { open: boolean; onClose
     <dialog ref={dialog} onClose={onClose} onClick={(e) => e.target === dialog.current && onClose()} aria-label="Go to a page or a DMA" className="card mx-auto mt-[12vh] w-[min(36rem,calc(100vw-1.5rem))] rounded-2xl bg-surface p-0 text-ink backdrop:bg-[#03080f]/45 backdrop:backdrop-blur-[3px]">
       <div className="flex items-center gap-3 border-b border-ink/10 px-4">
         <Search className="size-4 shrink-0 text-ink/50" />
-        <input autoFocus role="combobox" aria-expanded="true" aria-controls={listId} aria-activedescendant={entries.length ? `${listId}-${sel}` : undefined} aria-label="Go to a page or a DMA" value={q} onChange={(e) => (setQ(e.target.value), setAt(0))} onKeyDown={onKey} placeholder="Go to a page or a DMA" className="h-13 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink/45" />
+        <input autoFocus role="combobox" aria-expanded="true" aria-controls={listId} aria-activedescendant={entries.length ? `${listId}-${sel}` : undefined} aria-label="Go to a page or a DMA" value={q} onChange={(e) => (setQ(e.target.value), setAt(0))} onKeyDown={onKey} placeholder="Go to a page or a DMA" className="h-13 min-w-0 flex-1 bg-transparent text-[15px] placeholder:text-ink/45" style={{ outline: 'none' }} />
         <kbd className="kbd">Esc</kbd>
       </div>
       <ul id={listId} role="listbox" aria-label="Results" className="scroll-thin max-h-[min(24rem,52vh)] overflow-y-auto p-2">
@@ -239,7 +240,7 @@ export default function Console({ path }: { path: string }) {
   return (
     <MotionConfig reducedMotion="user">
       <div className="relative min-h-dvh bg-bg">
-        <a href="#main" className="bg-brand fixed top-3 left-3 z-[70] -translate-y-20 rounded-xl px-4 py-2.5 text-[14px] font-semibold transition-transform focus:translate-y-0">
+        <a href="#main" className="bg-brand pointer-events-none fixed top-3 left-3 z-[70] -translate-y-20 rounded-xl px-4 py-2.5 text-[14px] font-semibold opacity-0 transition focus:pointer-events-auto focus:translate-y-0 focus:opacity-100">
           Skip to the page content
         </a>
         <div className="grain" aria-hidden="true" />

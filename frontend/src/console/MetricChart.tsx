@@ -17,7 +17,7 @@ export type MetricDef = (typeof METRICS)[number]
 type Pt = { t: number; v: number; m: Metric; prov: Prov; flagged: boolean }
 
 const H = 300
-const PAD = { l: 56, r: 20, t: 34, b: 34 }
+const PAD = { l: 52, r: 16, t: 34, b: 34 }
 
 /** Round tick values for an axis: 1, 2, 2.5 or 5 × a power of ten. */
 function niceTicks(lo: number, hi: number, count = 5) {
@@ -41,7 +41,7 @@ export default function MetricChart({ rows, metric }: { rows: Metric[]; metric: 
   const wrap = useRef<HTMLDivElement>(null)
   const [w, setW] = useState(760)
   useLayoutEffect(() => {
-    const ro = new ResizeObserver(([e]) => setW(Math.max(320, Math.round(e.contentRect.width))))
+    const ro = new ResizeObserver(([e]) => setW(Math.max(240, Math.round(e.contentRect.width))))
     ro.observe(wrap.current!)
     return () => ro.disconnect()
   }, [])
@@ -55,7 +55,7 @@ export default function MetricChart({ rows, metric }: { rows: Metric[]; metric: 
   )
   return (
     <div ref={wrap}>
-      {pts.length ? <Plot pts={pts} metric={metric} w={w} /> : <p className="py-16 text-center text-[14px] text-ink/55">No rows with {metric.label.toLowerCase()} for this DMA.</p>}
+      {pts.length ? <Plot pts={pts} metric={metric} w={w} /> : <p className="py-16 text-center text-[14px] text-ink/60">No rows with {metric.label.toLowerCase()} for this DMA. Pick another metric.</p>}
     </div>
   )
 }
@@ -107,10 +107,10 @@ function Plot({ pts, metric, w }: { pts: Pt[]; metric: MetricDef; w: number }) {
   return (
     <div>
       {/* legend: always present for two or more series; line keys mirror the marks */}
-      <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[12.5px] text-ink/70">
+      <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-ink/70">
         {present.map((k) => (
           <span key={k} className="flex items-center gap-2">
-            <span className="h-0.5 w-5 rounded-full" style={{ background: PROV_COLOR[k] }} />
+            <span className="h-[3px] w-5 rounded-full" style={{ background: PROV_COLOR[k] }} />
             {PROV_LABEL[k]}
           </span>
         ))}
@@ -120,6 +120,7 @@ function Plot({ pts, metric, w }: { pts: Pt[]; metric: MetricDef; w: number }) {
             Data-quality flag
           </span>
         )}
+        <span className="text-ink/60 sm:ml-auto">Tap the chart or use the arrow keys to read a row</span>
       </div>
 
       <div className="relative">
@@ -137,16 +138,16 @@ function Plot({ pts, metric, w }: { pts: Pt[]; metric: MetricDef; w: number }) {
           {ticks.map((t) => (
             <g key={t}>
               <line x1={PAD.l} x2={w - PAD.r} y1={y(t)} y2={y(t)} stroke="currentColor" strokeOpacity={t === 0 && lo < 0 ? 0.35 : 0.08} />
-              <text x={PAD.l - 10} y={y(t)} dy="0.32em" textAnchor="end" fontSize="11" className="fill-ink/55 tabular-nums" fontFamily="var(--font-mono)">
+              <text x={PAD.l - 10} y={y(t)} dy="0.32em" textAnchor="end" fontSize="11.5" className="fill-ink/60 tabular-nums" fontFamily="var(--font-mono)">
                 {fmtNum(t, 3)}
               </text>
             </g>
           ))}
-          <text x={PAD.l} y={14} fontSize="11" className="fill-ink/55" fontFamily="var(--font-mono)">
+          <text x={PAD.l} y={14} fontSize="11.5" className="fill-ink/60" fontFamily="var(--font-mono)">
             {metric.unit}
           </text>
           {xTicks.map((t, i) => (
-            <text key={i} x={x(t)} y={H - 10} textAnchor={i === 0 ? 'start' : i === xTicks.length - 1 ? 'end' : 'middle'} fontSize="11" className="fill-ink/55" fontFamily="var(--font-mono)">
+            <text key={i} x={x(t)} y={H - 10} textAnchor={i === 0 ? 'start' : i === xTicks.length - 1 ? 'end' : 'middle'} fontSize="11.5" className="fill-ink/60" fontFamily="var(--font-mono)">
               {dayFmt.format(new Date(t))}
             </text>
           ))}
@@ -154,14 +155,14 @@ function Plot({ pts, metric, w }: { pts: Pt[]; metric: MetricDef; w: number }) {
           {firstReal && (
             <g>
               <line x1={x(firstReal.t)} x2={x(firstReal.t)} y1={PAD.t - 8} y2={H - PAD.b} stroke="currentColor" strokeOpacity="0.25" />
-              <text x={x(firstReal.t) - 6} y={PAD.t - 12} textAnchor="end" fontSize="11" className="fill-ink/60" fontFamily="var(--font-mono)">
-                organizer rows from {dayFmt.format(new Date(firstReal.t))} →
+              <text x={x(firstReal.t) - 6} y={PAD.t - 12} textAnchor="end" fontSize="11.5" className="fill-ink/60" fontFamily="var(--font-mono)">
+                {w < 420 ? "organizer rows" : `organizer rows from ${dayFmt.format(new Date(firstReal.t))}`} ›
               </text>
             </g>
           )}
 
           {present.map((k) => (
-            <path key={k} d={paths[k]} fill="none" stroke={PROV_COLOR[k]} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <path key={k} d={paths[k]} fill="none" stroke={PROV_COLOR[k]} strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" />
           ))}
 
           {pts.map((p, i) =>
@@ -177,7 +178,7 @@ function Plot({ pts, metric, w }: { pts: Pt[]; metric: MetricDef; w: number }) {
                   x={Math.min(Math.max(x(p.t), PAD.l + 60), w - PAD.r)}
                   y={y(p.v) + (p.v > (y0 + y1) / 2 ? 24 : -14)}
                   textAnchor={x(p.t) > w - PAD.r - 60 ? 'end' : 'middle'}
-                  fontSize="11" fontWeight="600" className="fill-ink/80" fontFamily="var(--font-mono)">
+                  fontSize="11.5" fontWeight="600" className="fill-ink/80" fontFamily="var(--font-mono)">
                   {p.m.data_quality_flags.join(' | ')}
                 </text>
               </g>
@@ -190,7 +191,7 @@ function Plot({ pts, metric, w }: { pts: Pt[]; metric: MetricDef; w: number }) {
               <circle cx={x(hp.t)} cy={y(hp.v)} r="5.5" fill={PROV_COLOR[hp.prov]} stroke="var(--color-surface)" strokeWidth="2" />
             </g>
           )}
-          <rect x={PAD.l} y={PAD.t} width={w - PAD.l - PAD.r} height={H - PAD.t - PAD.b} fill="transparent" onPointerMove={pick} onPointerLeave={() => setHover(null)} />
+          <rect x={PAD.l} y={PAD.t} width={w - PAD.l - PAD.r} height={H - PAD.t - PAD.b} fill="transparent" onPointerDown={pick} onPointerMove={pick} onPointerLeave={() => setHover(null)} style={{ touchAction: "pan-y" }} />
         </svg>
 
         {hp && (
@@ -200,14 +201,14 @@ function Plot({ pts, metric, w }: { pts: Pt[]; metric: MetricDef; w: number }) {
             role="status"
           >
             <p className="font-display text-[20px] leading-none font-semibold">
-              {fmtNum(hp.v, 2)} <span className="text-[12px] font-medium text-ink/55">{metric.unit}</span>
+              {fmtNum(hp.v, 2)} <span className="font-mono text-[12px] font-medium text-ink/60">{metric.unit}</span>
             </p>
-            <p className="mt-1.5 text-[12px] text-ink/65">{fmtStamp(hp.m.ts)}</p>
-            <p className="mt-2 flex items-center gap-2 text-[12px] text-ink/75">
+            <p className="mt-1.5 text-[12.5px] text-ink/65">{fmtStamp(hp.m.ts)}</p>
+            <p className="mt-2 flex items-center gap-2 text-[12.5px] text-ink/75">
               <span className="h-0.5 w-4 rounded-full" style={{ background: PROV_COLOR[hp.prov] }} />
               {SOURCE_LABEL[hp.m.source] ?? hp.m.source}
             </p>
-            <p className="mt-1 font-mono text-[11px] text-ink/60">flags: {hp.m.data_quality_flags.join(', ')}</p>
+            <p className="mt-1 font-mono text-[11.5px] text-ink/65">flags: {hp.m.data_quality_flags.join(', ')}</p>
           </div>
         )}
       </div>

@@ -65,7 +65,8 @@ export function noteFor(d: OverviewDma) {
   if (flag) return `${flag.flags.join(', ')} flag on ${fmtDayShort(flag.ts)}`
   const leak = d.open_work_orders.find((w) => w.type === 'suspected_leak')
   if (leak) return `suspected-leak work order ${leak.wo_id} open`
-  return `${d.population_est?.toLocaleString('en-US') ?? '—'} people · ${d.pipe_km_est ?? '—'} km of pipe`
+  const facts = [d.population_est != null && `${d.population_est.toLocaleString('en-US')} people`, d.pipe_km_est != null && `${d.pipe_km_est} km of pipe`].filter(Boolean)
+  return facts.length ? facts.join(' · ') : 'population and pipe length not available'
 }
 
 const BN_DIGITS = '০১২৩৪৫৬৭৮৯'
