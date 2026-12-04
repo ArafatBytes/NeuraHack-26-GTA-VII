@@ -10,7 +10,7 @@ baseline). Times are the platform clock (2025-12-01 22:14 BST at baseline), not 
 1. `docker compose up -d` (already built). Open http://localhost:8080/api/health: `"status": "ok"`, four roles `ok`.
 2. Console → **Scenarios** → **Reset to baseline** (or **Data & ingest** → **Reset to baseline**). The platform clock reads 22:14 BST.
 3. Console → **Command center**. Expect:
-   - #1 **DMA-GUL-014**, suspected physical loss, confidence **high (0.85)**, rule F1, next step "Acoustic crew — verify before excavation";
+   - #1 **DMA-GUL-014**, suspected physical loss, confidence **high (0.85)**, rule F1, next step "Acoustic crew: verify before excavation";
    - #2 **DMA-MDP-007**, demand surge plus loss, **medium (0.70)**, rules F5 and F1;
    - #3 **DMA-JTR-002**, low confidence (0.36), **review required**, next step "Verify remotely first";
    - **Crew plan**: CREW-N1 (Night Acoustic Crew 1, the only free on-shift crew of the right type) suggested for GUL-014 and MDP-007, job 1 and 2 of 2; no degraded banner.

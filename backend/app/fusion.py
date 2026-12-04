@@ -98,12 +98,12 @@ SIGNAL_ROLES = ("temporal", "hydraulic", "reports")
 ROLES = (*SIGNAL_ROLES, "impact")
 
 NEXT_STEPS = {  # key -> (label, crew_type); the only values next_step.key may take
-    "remote_verify": ("Verify remotely first — call reporters, check meter and SCADA history", None),
-    "acoustic_survey": ("Acoustic crew — verify before excavation", "acoustic_survey"),
-    "pressure_survey": ("Pressure survey — check zone pressure profile", "pressure_survey"),
+    "remote_verify": ("Verify remotely first: call reporters, check meter and SCADA history", None),
+    "acoustic_survey": ("Acoustic crew: verify before excavation", "acoustic_survey"),
+    "pressure_survey": ("Pressure survey: check zone pressure profile", "pressure_survey"),
     "meter_billing_review": ("Meter / billing data review by the NRW analyst", "meter_audit"),
-    "dma_boundary_review": ("DMA boundary review — check valves and inter-DMA transfers", None),
-    "monitor": ("Monitor — no action now, re-check next cycle", None),
+    "dma_boundary_review": ("DMA boundary review: check valves and inter-DMA transfers", None),
+    "monitor": ("Monitor: no action now, re-check next cycle", None),
     "escalate": ("Escalate to the zone engineer", None),
 }
 
@@ -851,7 +851,7 @@ def _fuse_dma(ctx: Ctx, results: dict, dma: dict) -> dict:
         "human_decisions": _decisions(c, step["key"]), "caveats": c.caveats, "frozen": c.frozen,
         "roles": {n: _role_summary(results, n, dma["dma_id"], c.views[n].shown_confidence) for n in ROLES},
         "evidence_card": {"header": "", "pattern": label, "evidence": _evidence_line(c), "impact": _impact_line(c),
-                          "next_step": step["label"].replace(" — ", " - "),
+                          "next_step": step["label"].replace(": ", " - ", 1),
                           "caveat": ". ".join(_cap(x.rstrip(".")) for x in (c.rule_caveats or role_data)[:2]) or "None: all feeds live"},
     }
 
@@ -946,7 +946,7 @@ def _fallback_item(ctx: Ctx, results: dict, dma: dict) -> dict:
         "roles": {r: _role_summary(results, r, dma_id) for r in ROLES},
         "evidence_card": {"header": "", "pattern": "Not assessed: model unavailable",
                           "evidence": "; ".join([values["risk"][1], values["urgency"][1], values["corroboration"][1]]),
-                          "impact": "Impact model unavailable", "next_step": label.replace(" — ", " - "),
+                          "impact": "Impact model unavailable", "next_step": label.replace(": ", " - ", 1),
                           "caveat": FALLBACK_REASON.capitalize()},
     }
 
