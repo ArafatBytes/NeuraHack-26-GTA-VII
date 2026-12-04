@@ -16,6 +16,10 @@ export type Health = {
   db: { status: 'connected' | 'schema_missing' | 'unreachable' | 'disabled' | 'unknown'; detail: string; checked_at: string | null; pending_sync: boolean }
   clock: { now: string | null; local: string | null; basis: string | null }
   ingest: { accepted: number; rejected_rows: number; source_types: number; state_version: number; loaded_from: string }
+  roles?: { role: string; title: string; status: string; error: string | null }[]
+  global_ingest_status?: string
+  policy_version?: string
+  ranker?: string
 }
 
 export function useHealth(intervalMs = 10_000) {
@@ -84,7 +88,25 @@ export function navigate(to: string, replace = false) {
   window.scrollTo(0, 0)
 }
 
-export function Link({ to, className, children, ...rest }: { to: string; className?: string; children: ReactNode; 'aria-current'?: 'page' | undefined; 'aria-label'?: string; title?: string }) {
+/** One query-string value kept in the URL (`?dma=DMA-GUL-014`), so a selection survives a reload and can be linked to. */
+export function useQueryParam(name: string): [string | null, (value: string | null) => void] {
+  const [value, setValue] = useState(() => new URLSearchParams(window.location.search).get(name))
+  useEffect(() => {
+    const onPop = () => setValue(new URLSearchParams(window.location.search).get(name))
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [name])
+  const set = (v: string | null) => {
+    const url = new URL(window.location.href)
+    if (v == null) url.searchParams.delete(name)
+    else url.searchParams.set(name, v)
+    window.history.replaceState(null, '', url) // replace: picking rows must not fill the Back history
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }
+  return [value, set]
+}
+
+export function Link({ to, className, children, ...rest }: { to: string; className?: string; children: ReactNode; style?: CSSProperties; 'aria-current'?: 'page' | undefined; 'aria-label'?: string; title?: string; 'data-tip'?: string }) {
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return // let the browser open a new tab
     e.preventDefault()
