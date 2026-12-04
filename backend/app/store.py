@@ -79,6 +79,11 @@ class Store:
         self.seeded_offline = False  # seeded from the Data_Pack while the database was away
         self.pending_reset = False  # a reset happened while the database was away
         self.offline_inputs: list[tuple] = []  # raw ingests made while seeded_offline, replayed after reload
+        # scenario state (scenarios.py): memory only, cleared by reset(); replay again after a restart
+        self.sensors: dict[str, dict] = {}  # {sensor_id: {sensor_id, dma_id, feed_status, last_live_at, source}}
+        self.global_ingest_status = "ok"
+        self.work_order_audit: list[dict] = []
+        self.scenarios_applied: dict[str, dict] = {}
 
     # ---------- lifecycle ----------
 
@@ -117,6 +122,10 @@ class Store:
                 self.pending_reset = True  # carried out as soon as the database is back
             self.seeded_offline = False
             self.offline_inputs.clear()
+            self.sensors.clear()
+            self.global_ingest_status = "ok"
+            self.work_order_audit.clear()
+            self.scenarios_applied.clear()
             self._clear()
             self.seed_baseline()
             log_event("state.reset", version=self.version, db_reset_pending=self.pending_reset)

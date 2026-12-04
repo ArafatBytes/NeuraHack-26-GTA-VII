@@ -3,24 +3,22 @@
 Live tracker for `IMPLEMENTATION_PLAN.md`. Updated at the end of every phase, in the same
 commit as the code. **To resume work: read "Resume here" first.**
 
-Last updated: 2026-12-04 · Phase 2 roles landed; model tournament and Phase 3 running
+Last updated: 2026-12-04 · Phase 3 done (fusion, ranking, crews, Command Center, pattern_v2)
 
 ---
 
 ## Resume here
 
-- **Current state:** Phase 2's four roles, validation and the Intelligence page are committed
-  (53 tests). The Phase 1 adversarial review (42 confirmed findings) is fixed.
-- **Running in background:** (1) the pattern-model tournament (HGB, LightGBM, XGBoost, RF/ET,
-  logistic/MLP, context features, soft-vote/stacking ensembles, calibration, conformal sets,
-  anomaly ensemble; protocol in `backend/train/common.py`); (2) Phase 3 (fusion + ranking,
-  crews, `/api/queue`, Command Center) with sonnet builders and opus checkers, contract in
-  `docs/QUEUE_CONTRACT.md`.
-- **Next action:** integrate the tournament winner into `roles/temporal.py` (confidence from
-  calibration, conformal set size and member disagreement), review and merge Phase 3, write the
-  Phase 3 walkthrough.
+- **Current state:** Phases 0–3 are on `main` (113 tests). The temporal role runs `pattern_v2`,
+  the tournament winner (a calibrated three-model vote with conformal sets). `/api/queue` serves the
+  ranked, explained queue with a crew plan; the Command Center is the console's first page.
+- **In progress on `feature/phases-3-8`:** Phases 4–8 (cases and audit, scenario replay A–E,
+  EN/BN explanations, observability with Prometheus/Grafana, k6 load test, docs). These are built
+  and checked but not yet integrated or merged.
+- **Next action:** integrate Phases 4–8 on the feature branch, run the full suite and the load
+  test, write their walkthroughs, then merge after approval.
 - **Open from review:** PER-10 (duplicate rejection rows after a partially failed DB insert)
-  needs a unique index; bundle with the next schema change.
+  needs a unique index; it ships with the Phase 4 schema change.
 
 ## Phase board
 
@@ -28,13 +26,13 @@ Last updated: 2026-12-04 · Phase 2 roles landed; model tournament and Phase 3 r
 |---|---|---|---|
 | 0 | Scaffold, Docker Compose, `/api/health`, landing page, plan/status docs | **Done** | `walkthroughs/PHASE_0_WALKTHROUGH.md` |
 | 1 | Ingest, validation, rejections, history extension, Supabase, Ingest Monitor | **Done** | `walkthroughs/PHASE_1_WALKTHROUGH.md` |
-| 2 | Intelligence roles 1–4 + Intelligence page | **Roles done**; model ensemble pending | `walkthroughs/PHASE_2_WALKTHROUGH.md` |
-| 3 | Fusion, ranking, crew optimizer, Command Center | In progress (workflow) | — |
-| 4 | Case workflow, audit, export | Not started | — |
-| 5 | Scenario replay A–E, B+C, degraded mode | Not started | — |
-| 6 | Grounded explanations EN/BN via OpenRouter | Not started | — |
-| 7 | Chaos panel, observability, Prometheus/Grafana | Not started | — |
-| 8 | Load test, CI, docs, validation page | Not started | — |
+| 2 | Intelligence roles 1–4 + Intelligence page | **Done** (pattern_v2 landed with Phase 3) | `walkthroughs/PHASE_2_WALKTHROUGH.md` |
+| 3 | Fusion, ranking, crew optimizer, Command Center | **Done** | `walkthroughs/PHASE_3_WALKTHROUGH.md` |
+| 4 | Case workflow, audit, export | Built on `feature/phases-3-8`, integrating | — |
+| 5 | Scenario replay A–E, B+C, degraded mode | Built on `feature/phases-3-8`, integrating | — |
+| 6 | Grounded explanations EN/BN via OpenRouter | Built on `feature/phases-3-8`, integrating | — |
+| 7 | Chaos panel, observability, Prometheus/Grafana | Built on `feature/phases-3-8`, integrating | — |
+| 8 | Load test, CI, docs, validation page | Built on `feature/phases-3-8`, integrating | — |
 | 9 | Contabo VPS deploy, demo rehearsal | Not started | — |
 
 ## What exists now
@@ -42,21 +40,44 @@ Last updated: 2026-12-04 · Phase 2 roles landed; model tournament and Phase 3 r
 | Area | Detail |
 |---|---|
 | Run command | `docker compose up --build` → http://localhost:8080 (landing) and http://localhost:8080/app/ingest (console) |
-| Services | `web` (nginx: serves the SPA, proxies `/api`) · `api` (FastAPI, single process, v0.2.0, phase 1) |
+| Services | `web` (nginx: serves the SPA, proxies `/api`) · `api` (FastAPI, single process, v0.4.0, phase 3) |
 | Ingest | `backend/app/ingest.py`: coercions driven by the organizers' schema field types, JSON Schema 2020-12 validation against `Data_Pack/schemas`, DMA reference checks, rejection codes, warnings, PII-redacted previews, ground truth split off. Documented in `docs/INGEST.md` |
 | State | `backend/app/store.py`: in-memory working copy; Supabase system of record with write-through, load on boot, reset via `probaho_reset()`, bulk sync after the schema appears or after an outage; background DB check every 30 s; platform clock |
 | Database | `supabase/schema.sql`: 12 tables, foreign keys, check constraints mirroring the schemas, RLS on with no policies (anon sees nothing), explicit `service_role` grants, `probaho_reset()` callable by `service_role` only |
 | API | `GET /api/health` · `/api/ingest/summary` · `/api/ingest/batches` · `/api/ingest/rejections` · `POST /api/ingest/upload` · `POST /api/ingest/samples/{invalid,holdout}` · `POST /api/admin/reset` · `POST /api/admin/db/reconnect` · `GET /api/dmas` · `/api/dmas/{id}/metrics` · `/api/data/{entity}` · `/api/overview` · `/api/docs` |
 | `/api/overview` | Per-DMA facts computed from ingested rows at the platform clock: night flow vs own baseline (via `features.py`), recent apparent loss, flagged rows, reports in 6 h and explicit duplicates, open work orders and their age, latest pressure event, distance to critical sites, available crews. Feeds the landing page and the hero |
 | CLI | `docker compose exec api python -m app.cli ingest|sample|summary|rejections|reset` (talks to the running API) |
-| Tests | `backend/tests/test_ingest.py`, 10 tests on the real Data_Pack: `docker compose run --rm -e SUPABASE_URL= api pytest -q` |
+| Tests | 113 tests on the real Data_Pack (ingest, the four roles, fusion, crews, queue): `docker compose run --rm -e SUPABASE_URL= api pytest -q` |
 | Console | `/app/ingest` "Data & ingest": stat tiles, 9 source cards with provenance bars, history explorer (chart with crosshair, keyboard and table view), rejection log, data quirks with counts, file upload with entity auto-detect, holdout self-test, DMA geometry tiles, batch log, Supabase banner with Reconnect |
 | Landing page | Same design as Phase 0, now **every figure is live from the API**: hero DMA tags and which DMAs are highlighted (night flow vs own baseline ≥ +10% amber, ≥ +40% red), stat counts, all four signal cards, and the evidence card (EN and বাংলা). "Open console" button in the navbar |
 | Live history | `backend/app/data/live_history.csv`: 60 generated normal days per DMA (`generated_v1`), loaded at boot before the organizer rows |
 | Features | `backend/app/features.py` (team): per-DMA baselines and 13 features, shared by the app and the offline generator |
 | Data generator | `Gemma-Bhai/generate_data.py` (team): rebuilds the live history and offline corpora, 12 checks. Method in `Gemma-Bhai/DATA_NOTE.md` |
+| Fusion | `backend/app/fusion.py`, policy `fusion-1.0`: rules F1–F12 (corroborated loss, billing artifact, demand split, stale/offline feed caps, role-down caps, report-only review, …); four explicit factors (risk .40, impact .25, urgency .20, corroboration .15); priority = raw × (0.6 + 0.4 × confidence); hypotheses, disagreements, caveats, human decisions and the brief's evidence card per DMA; fallback ranker when the model role is down. Contract: `docs/QUEUE_CONTRACT.md` |
+| Crews | `backend/app/crews.py`: Hungarian assignment (scipy `linear_sum_assignment`) over crew job slots, shift windows, crew type vs next step, home zone; suggestions only, with reasons for every exclusion |
+| Queue API | `GET /api/queue`, `/api/queue/{dma_id}`; chaos toggles `GET /api/admin/roles`, `POST /api/admin/roles/{name}/disable|enable`; health carries `policy_version`, `ranker`, `global_ingest_status`. Cached per (store, state version, disabled roles): ~1.4 ms median, 3.3 ms p95 from cache |
+| Command Center | `/app/command`, the console's first page: ranked queue (cards or table), 3D map of the DMAs (react-three-fiber), case detail (evidence card, policy trace, alternatives, disagreements, human decisions, factor breakdown, crew suggestion, four role readings), crew plan, degraded banner |
+| Pattern model | `pattern_v2` (`backend/app/ensemble.py`, `features_extra.py`): equal-weight vote of ExtraTrees, XGBoost and a spline logistic regression over 13 base + 13 causal context features, temperature 0.8712, class-conditional split-conformal 90% sets, member disagreement in the confidence. `anomaly_v2`: IsolationForest, LOF, MCD, robust z, CUSUM as rank percentiles. Tournament: `backend/train/t_*.py`, results in `backend/train/LEADERBOARD.md` |
 | Theme / type | Light by default with a dark toggle; Bricolage Grotesque, Plus Jakarta Sans, JetBrains Mono, Instrument Serif italic, Anek Bangla, self-hosted. Chart provenance colours validated with the dataviz palette validator in both themes |
 | Config | `.env.example` lists every variable; `.env` is git-ignored; nothing secret in the repo |
+
+## Verified in Phase 3
+
+- Tournament: 15 members, 36 ensemble configurations, one protocol (`backend/train/common.py`):
+  train/val/test from the team generator (seed 42), shifted_A for selection, shifted_B (seed 7)
+  reported only. Leakage and determinism checks passed. Winner `vote_eq:top3`: test macro-F1 0.960,
+  shifted_B 0.877 (v1 0.808), shifted_B false alarms 0.37% (v1 2.42%), ECE 0.009, 90% conformal
+  coverage 0.953 with mean set size 1.03, member-disagreement AUROC 0.75 for errors.
+- Organizer tags: 4 of 5 called; the 90% set contains all 5. The miss is MDP-007 on 29 Nov
+  (`heat_demand_surge`, metered and inflow +7%): the model says normal 77%, demand surge 23%.
+- Baseline queue: GUL-014 #1 (priority 0.79, confidence 0.85, F1, acoustic survey), MDP-007 #2
+  (F5 demand/loss split + F1), JTR-002 #3 needs review (F11, remote verification). CREW-N1 gets
+  GUL-014 then MDP-007; the rest are excluded with reasons.
+- Chaos: temporal down → fallback ranker, all 8 need review, confidence ≤ 0.40; reports down →
+  fusion with F8, confidence capped at 0.60. A crew-planner or fusion exception never takes the
+  queue down (tests).
+- Opus checkers reviewed fusion, crews, the integration and the UI (1440 and 390 wide, both
+  themes, Bangla card, palette validator) after each sonnet builder.
 
 ## Verified in Phase 1
 
@@ -91,7 +112,7 @@ Last updated: 2026-12-04 · Phase 2 roles landed; model tournament and Phase 3 r
 | 2026-12-04 | In-memory working copy + Supabase write-through | Fast ranking path; keeps serving if the venue network drops |
 | 2026-12-04 | Platform replay clock = latest ingested event time | Data is dated 2025; wall-clock staleness would be meaningless |
 | 2026-12-04 | LLM = OpenRouter `google/gemma-4-31b-it:free` with fallbacks, never on the ranking path | Free, multilingual |
-| 2026-12-04 | Commits pushed straight to `main`, sole author, no co-author trailer | Team instruction |
+| 2026-12-04 | Commits pushed straight to `main`, sole author, no co-author trailer; Phases 4–8 on `feature/phases-3-8` until approved | Team instruction |
 | 2026-12-04 | **Light theme is the default**, dark is a toggle | Team instruction |
 | 2026-12-04 | **No placeholder data anywhere**: only Data_Pack rows, labelled generated history, or live computations; otherwise "not available" | Team instruction; enforced in Phase 1 by `/api/overview` |
 | 2026-12-04 | Design: vivid, colourful, Bangladesh-contextual; Bricolage Grotesque + Plus Jakarta Sans + JetBrains Mono | Team found the minimal look "blunt" |
@@ -101,6 +122,9 @@ Last updated: 2026-12-04 · Phase 2 roles landed; model tournament and Phase 3 r
 | 2026-12-04 | Metric key `(dma_id, ts, obs_kind)` | Scenario B's 18:00Z point-in-time check must not overwrite the day's row; Scenario C flag-only overlays get their own kind |
 | 2026-12-04 | Holdout rows completed from the last known row and flagged `estimated` | The file lacks required fields; the brief asks to supply them for a documented test |
 | 2026-12-04 | Landing evidence card shows no confidence value until the fusion layer computes one | No placeholder data; the stale toggle is labelled a simulation of rule F6 |
+| 2026-12-04 | Model selection by a fixed rule on shifted_A; shifted_B only reported | An honest out-of-distribution number |
+| 2026-12-04 | `vote_eq:top3` over the single best member (ExtraTrees) | Highest selection score (0.716); members disagree on hard rows, which feeds confidence |
+| 2026-12-04 | The platform recommends, never dispatches; crews are suggestions with reasons | Brief's human-in-the-loop requirement |
 
 ## Open items for the team
 
@@ -112,7 +136,7 @@ Last updated: 2026-12-04 · Phase 2 roles landed; model tournament and Phase 3 r
 
 ## Known limitations right now
 
-- No intelligence, ranking, cases or scenario replay yet (Phases 2–5). The console has one page.
+- No cases, scenario replay or explanations on `main` yet (Phases 4–6 are on the feature branch).
 - Reports are tied to DMAs only by `dma_id_hint`; landmark matching and similarity dedup come
   with the citizen-report role (Phase 2). The landing card says "after explicit duplicates".
 - The mutating endpoints (reset, upload, samples) are unauthenticated: fine for a local demo,

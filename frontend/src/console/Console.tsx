@@ -1,11 +1,13 @@
-import { BrainCircuit, Clock3, Database, DatabaseZap, Server } from 'lucide-react'
+import { BrainCircuit, Clock3, Database, DatabaseZap, LayoutDashboard, Server } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, navigate, ThemeButton, useHealth, useTheme, Wordmark, type Health } from '../shared'
+import CommandCenter from './CommandCenter'
 import IngestPage from './IngestPage'
 import IntelligencePage from './IntelligencePage'
 
 // Only pages that exist are listed; later phases add theirs.
 const PAGES = [
+  { to: '/app/command', label: 'Command center', icon: LayoutDashboard, page: CommandCenter },
   { to: '/app/ingest', label: 'Data & ingest', icon: Database, page: IngestPage },
   { to: '/app/intelligence', label: 'Intelligence', icon: BrainCircuit, page: IntelligencePage },
 ]

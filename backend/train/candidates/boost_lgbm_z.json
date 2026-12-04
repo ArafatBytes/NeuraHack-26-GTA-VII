@@ -1,0 +1,479 @@
+{
+  "name": "boost_lgbm_z",
+  "family": "gradient boosting / lgbm",
+  "view": "z",
+  "hyperparameters": {
+    "num_leaves": 63,
+    "min_child_samples": 1000,
+    "colsample_bytree": 1.0,
+    "subsample": 1.0,
+    "subsample_freq": 1,
+    "reg_lambda": 10.0,
+    "extra_trees": true,
+    "class_weight": null,
+    "n_iter": 254
+  },
+  "features": [
+    "night_flow_ratio",
+    "night_flow_robust_z",
+    "metered_ratio",
+    "inflow_ratio",
+    "loss_change_frac",
+    "loss_is_negative",
+    "metered_minus_inflow_ratio",
+    "night_flow_ratio_mean_3d",
+    "night_flow_slope_7d",
+    "night_flow_cusum_14d",
+    "baseline_days_available",
+    "is_stale",
+    "is_estimated"
+  ],
+  "derived_features": [
+    "metered_ratio_z",
+    "inflow_ratio_z",
+    "metered_minus_inflow_ratio_z",
+    "loss_change_frac_z"
+  ],
+  "early_stopping": "val multi-logloss",
+  "selected_by": "selection_score over val + shifted_A",
+  "fit_seconds": 9.0,
+  "inference_ms_per_1000_rows": 18.2,
+  "n_jobs": 6,
+  "seed": 42,
+  "grid": [
+    {
+      "num_leaves": 15,
+      "min_child_samples": 20,
+      "colsample_bytree": 1.0,
+      "subsample": 0.7,
+      "subsample_freq": 1,
+      "reg_lambda": 10.0,
+      "extra_trees": false,
+      "class_weight": "balanced",
+      "n_iter": 830,
+      "val_macro_f1": 0.9157,
+      "shifted_A_macro_f1": 0.7808,
+      "shifted_A_false_alarm_rate": 0.0152,
+      "selection_score": 0.6347,
+      "fit_seconds": 23.7
+    },
+    {
+      "num_leaves": 31,
+      "min_child_samples": 20,
+      "colsample_bytree": 1.0,
+      "subsample": 1.0,
+      "subsample_freq": 1,
+      "reg_lambda": 0.0,
+      "extra_trees": false,
+      "class_weight": "balanced",
+      "n_iter": 425,
+      "val_macro_f1": 0.925,
+      "shifted_A_macro_f1": 0.7958,
+      "shifted_A_false_alarm_rate": 0.0116,
+      "selection_score": 0.6522,
+      "fit_seconds": 12.0
+    },
+    {
+      "num_leaves": 31,
+      "min_child_samples": 20,
+      "colsample_bytree": 1.0,
+      "subsample": 1.0,
+      "subsample_freq": 1,
+      "reg_lambda": 0.0,
+      "extra_trees": true,
+      "class_weight": "balanced",
+      "n_iter": 1160,
+      "val_macro_f1": 0.9194,
+      "shifted_A_macro_f1": 0.7942,
+      "shifted_A_false_alarm_rate": 0.0116,
+      "selection_score": 0.6497,
+      "fit_seconds": 33.5
+    },
+    {
+      "num_leaves": 31,
+      "min_child_samples": 1000,
+      "colsample_bytree": 1.0,
+      "subsample": 0.7,
+      "subsample_freq": 1,
+      "reg_lambda": 10.0,
+      "extra_trees": true,
+      "class_weight": "balanced",
+      "n_iter": 690,
+      "val_macro_f1": 0.8964,
+      "shifted_A_macro_f1": 0.7503,
+      "shifted_A_false_alarm_rate": 0.0156,
+      "selection_score": 0.6129,
+      "fit_seconds": 19.4
+    },
+    {
+      "num_leaves": 63,
+      "min_child_samples": 20,
+      "colsample_bytree": 0.5,
+      "subsample": 1.0,
+      "subsample_freq": 1,
+      "reg_lambda": 10.0,
+      "extra_trees": false,
+      "class_weight": "balanced",
+      "n_iter": 421,
+      "val_macro_f1": 0.9241,
+      "shifted_A_macro_f1": 0.7937,
+      "shifted_A_false_alarm_rate": 0.011,
+      "selection_score": 0.6521,
+      "fit_seconds": 11.9
+    },
+    {
+      "num_leaves": 63,
+      "min_child_samples": 20,
+      "colsample_bytree": 1.0,
+      "subsample": 1.0,
+      "subsample_freq": 1,
+      "reg_lambda": 0.0,
+      "extra_trees": false,
+      "class_weight": "balanced",
+      "n_iter": 198,
+      "val_macro_f1": 0.9238,
+      "shifted_A_macro_f1": 0.7959,
+      "shifted_A_false_alarm_rate": 0.013,
+      "selection_score": 0.6491,
+      "fit_seconds": 7.6
+    },
+    {
+      "num_leaves": 63,
+      "min_child_samples": 200,
+      "colsample_bytree": 1.0,
+      "subsample": 0.7,
+      "subsample_freq": 1,
+      "reg_lambda": 0.0,
+      "extra_trees": false,
+      "class_weight": "balanced",
+      "n_iter": 182,
+      "val_macro_f1": 0.922,
+      "shifted_A_macro_f1": 0.7899,
+      "shifted_A_false_alarm_rate": 0.0114,
+      "selection_score": 0.6488,
+      "fit_seconds": 7.7
+    },
+    {
+      "num_leaves": 63,
+      "min_child_samples": 1000,
+      "colsample_bytree": 1.0,
+      "subsample": 1.0,
+      "subsample_freq": 1,
+      "reg_lambda": 10.0,
+      "extra_trees": true,
+      "class_weight": null,
+      "n_iter": 254,
+      "val_macro_f1": 0.9343,
+      "shifted_A_macro_f1": 0.8039,
+      "shifted_A_false_alarm_rate": 0.0097,
+      "selection_score": 0.6628,
+      "fit_seconds": 9.0
+    }
+  ],
+  "metrics": {
+    "val": {
+      "rows": 34821,
+      "macro_f1": 0.9343,
+      "accuracy": 0.9776,
+      "false_alarm_rate": 0.0002,
+      "log_loss": 0.0682,
+      "per_class": {
+        "normal": {
+          "precision": 0.9863,
+          "recall": 0.9954,
+          "f1": 0.9908,
+          "support": 26015
+        },
+        "physical_loss_suspected": {
+          "precision": 0.9574,
+          "recall": 0.9796,
+          "f1": 0.9684,
+          "support": 4766
+        },
+        "billing_artifact": {
+          "precision": 0.9975,
+          "recall": 0.9992,
+          "f1": 0.9983,
+          "support": 1189
+        },
+        "demand_surge": {
+          "precision": 0.9098,
+          "recall": 0.7687,
+          "f1": 0.8333,
+          "support": 1548
+        },
+        "demand_plus_loss": {
+          "precision": 0.9227,
+          "recall": 0.8427,
+          "f1": 0.8809,
+          "support": 1303
+        }
+      },
+      "confusion": [
+        [
+          25895,
+          4,
+          0,
+          116,
+          0
+        ],
+        [
+          5,
+          4669,
+          0,
+          0,
+          92
+        ],
+        [
+          0,
+          0,
+          1188,
+          1,
+          0
+        ],
+        [
+          355,
+          0,
+          3,
+          1190,
+          0
+        ],
+        [
+          0,
+          204,
+          0,
+          1,
+          1098
+        ]
+      ]
+    },
+    "test": {
+      "rows": 34822,
+      "macro_f1": 0.9344,
+      "accuracy": 0.9767,
+      "false_alarm_rate": 0.0002,
+      "log_loss": 0.0697,
+      "per_class": {
+        "normal": {
+          "precision": 0.9861,
+          "recall": 0.9955,
+          "f1": 0.9908,
+          "support": 25658
+        },
+        "physical_loss_suspected": {
+          "precision": 0.9521,
+          "recall": 0.9769,
+          "f1": 0.9644,
+          "support": 4929
+        },
+        "billing_artifact": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 1205
+        },
+        "demand_surge": {
+          "precision": 0.908,
+          "recall": 0.7647,
+          "f1": 0.8302,
+          "support": 1458
+        },
+        "demand_plus_loss": {
+          "precision": 0.9308,
+          "recall": 0.8467,
+          "f1": 0.8867,
+          "support": 1572
+        }
+      },
+      "confusion": [
+        [
+          25543,
+          5,
+          0,
+          110,
+          0
+        ],
+        [
+          15,
+          4815,
+          0,
+          0,
+          99
+        ],
+        [
+          0,
+          0,
+          1205,
+          0,
+          0
+        ],
+        [
+          343,
+          0,
+          0,
+          1115,
+          0
+        ],
+        [
+          1,
+          237,
+          0,
+          3,
+          1331
+        ]
+      ]
+    },
+    "shifted_A": {
+      "rows": 33683,
+      "macro_f1": 0.8039,
+      "accuracy": 0.9228,
+      "false_alarm_rate": 0.0097,
+      "log_loss": 0.2148,
+      "per_class": {
+        "normal": {
+          "precision": 0.9722,
+          "recall": 0.9604,
+          "f1": 0.9663,
+          "support": 24657
+        },
+        "physical_loss_suspected": {
+          "precision": 0.8724,
+          "recall": 0.8932,
+          "f1": 0.8827,
+          "support": 5261
+        },
+        "billing_artifact": {
+          "precision": 0.9991,
+          "recall": 0.9945,
+          "f1": 0.9968,
+          "support": 1087
+        },
+        "demand_surge": {
+          "precision": 0.4821,
+          "recall": 0.5611,
+          "f1": 0.5186,
+          "support": 1294
+        },
+        "demand_plus_loss": {
+          "precision": 0.6632,
+          "recall": 0.6474,
+          "f1": 0.6552,
+          "support": 1384
+        }
+      },
+      "confusion": [
+        [
+          23681,
+          232,
+          0,
+          737,
+          7
+        ],
+        [
+          103,
+          4699,
+          0,
+          15,
+          444
+        ],
+        [
+          1,
+          0,
+          1081,
+          4,
+          1
+        ],
+        [
+          556,
+          8,
+          1,
+          726,
+          3
+        ],
+        [
+          17,
+          447,
+          0,
+          24,
+          896
+        ]
+      ]
+    },
+    "shifted_B": {
+      "rows": 33650,
+      "macro_f1": 0.8173,
+      "accuracy": 0.9206,
+      "false_alarm_rate": 0.0097,
+      "log_loss": 0.2252,
+      "per_class": {
+        "normal": {
+          "precision": 0.9675,
+          "recall": 0.9602,
+          "f1": 0.9638,
+          "support": 23844
+        },
+        "physical_loss_suspected": {
+          "precision": 0.8784,
+          "recall": 0.8946,
+          "f1": 0.8864,
+          "support": 5522
+        },
+        "billing_artifact": {
+          "precision": 1.0,
+          "recall": 0.992,
+          "f1": 0.996,
+          "support": 1250
+        },
+        "demand_surge": {
+          "precision": 0.5324,
+          "recall": 0.5788,
+          "f1": 0.5546,
+          "support": 1517
+        },
+        "demand_plus_loss": {
+          "precision": 0.6956,
+          "recall": 0.6763,
+          "f1": 0.6858,
+          "support": 1517
+        }
+      },
+      "confusion": [
+        [
+          22894,
+          227,
+          0,
+          719,
+          4
+        ],
+        [
+          128,
+          4940,
+          0,
+          14,
+          440
+        ],
+        [
+          1,
+          0,
+          1240,
+          7,
+          2
+        ],
+        [
+          630,
+          6,
+          0,
+          878,
+          3
+        ],
+        [
+          9,
+          451,
+          0,
+          31,
+          1026
+        ]
+      ]
+    }
+  }
+}

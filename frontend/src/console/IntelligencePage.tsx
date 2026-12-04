@@ -30,7 +30,7 @@ type RoleResult = {
 }
 type Intelligence = { clock: { now: string | null; local: string | null }; state_version: number; computed_ms: number; roles: Record<string, RoleResult> }
 type Validation = {
-  organizer_tags: { rows: { dma_id: string; ts: string; tag: string; source: string; expected: string; predicted: string | null; correct: boolean | null }[]; scored: number; correct: number; note: string }
+  organizer_tags: { rows: { dma_id: string; ts: string; tag: string; source: string; expected: string; predicted: string | null; correct: boolean | null; conformal_set?: string[] | null; in_set?: boolean | null }[]; scored: number; correct: number; in_set?: number; note: string }
   model: Record<string, any> | null
   dedup: { explicit_links: number; recovered_by_inference: number; precision?: number; recall?: number } | null
   language: { reports: number; mismatches: { report_id: string; text: string; language_supplied: string; language_detected: string }[] }
@@ -153,6 +153,12 @@ function RoleVisual({ role, env }: { role: string; env: Envelope }) {
       <div className="space-y-3">
         {Array.isArray(d.history) && <Sparkline history={d.history} />}
         {d.probs && <Bars items={Object.entries(d.probs as Record<string, number>).sort((a, b) => b[1] - a[1])} />}
+        {Array.isArray(d.conformal_set) && (
+          <p className="text-[12px] text-ink/65">
+            90% conformal set: <span className="font-mono font-semibold text-ink">{d.conformal_set.map(human).join(' · ')}</span>
+            {d.member_spread != null && <> · members' loss spread <span className="font-mono">{fmtNum(Number(d.member_spread), 3)}</span></>}
+          </p>
+        )}
       </div>
     )
   if ((role === 'hydraulic' || role === 'impact') && d.components) return <Bars items={Object.entries(d.components as Record<string, number>)} />
@@ -400,8 +406,9 @@ function ValidationPanel({ v }: { v: Validation | null }) {
   const m = v.model ?? {}
   const metrics = m.metrics ?? m
   const test = metrics.test ?? {}
-  const shifted = metrics.shifted_test ?? {}
-  const recall: Record<string, number> | undefined = test.per_class_recall ?? test.recall
+  const shifted = metrics.shifted_B ?? metrics.shifted_test ?? {} // shifted_B: generator seed 7, never used to choose anything
+  const recall: Record<string, number> | undefined = shifted.per_class_recall ?? test.per_class_recall ?? test.recall
+  const v1: Record<string, number> = m.baseline_pattern_v1 ?? {}
   return (
     <section className="card mt-6 min-w-0 rounded-3xl p-5 md:p-7" style={tone('ok')}>
       <div className="mb-5 flex items-start gap-3.5">
@@ -418,6 +425,9 @@ function ValidationPanel({ v }: { v: Validation | null }) {
           <h3 className="text-[15px] font-semibold">
             Organizer-tagged rows: {t.correct} of {t.scored} called correctly
           </h3>
+          {t.in_set != null && (
+            <p className="mt-0.5 text-[12.5px] text-ink/60">The 90% conformal set contains the tag in {t.in_set} of {t.scored}.</p>
+          )}
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[520px] text-left text-[12.5px]">
               <thead className="text-[11px] tracking-wide text-ink/55 uppercase">
@@ -433,7 +443,12 @@ function ValidationPanel({ v }: { v: Validation | null }) {
                     <td className="px-2 py-1.5 font-mono">{r.dma_id}</td>
                     <td className="px-2 py-1.5 whitespace-nowrap">{fmtStamp(r.ts)}</td>
                     <td className="px-2 py-1.5 font-mono text-[11.5px]">{r.tag}</td>
-                    <td className="px-2 py-1.5">{r.predicted ? human(r.predicted) : '—'}</td>
+                    <td className="px-2 py-1.5">
+                      {r.predicted ? human(r.predicted) : '—'}
+                      {r.conformal_set && r.conformal_set.length > 1 && (
+                        <span className="block text-[11.5px] text-ink/55">90% set: {r.conformal_set.map(human).join(', ')}</span>
+                      )}
+                    </td>
                     <td className="px-2 py-1.5">
                       {r.correct == null ? <span className="text-ink/40">—</span> : r.correct ? <CheckCircle2 className="size-4 text-ok" aria-label="correct" /> : <XCircle className="size-4 text-crit" aria-label="wrong" />}
                     </td>
@@ -447,19 +462,21 @@ function ValidationPanel({ v }: { v: Validation | null }) {
         <div className="min-w-0 space-y-5">
           {(test.macro_f1 != null || shifted.macro_f1 != null) && (
             <div>
-              <h3 className="text-[15px] font-semibold">Pattern model on held-out synthetic DMAs</h3>
+              <h3 className="text-[15px] font-semibold">Pattern model on held-out synthetic DMAs{m.final_config ? ` · ${m.final_config}` : ''}</h3>
+              {m.members && <p className="mt-1 font-mono text-[11.5px] text-ink/55">members: {m.members.join(' + ')} · temperature {m.temperature}</p>}
               <div className="mt-3 grid grid-cols-2 gap-3">
-                {[['Test split', test], ['Shifted stress test', shifted]].map(([label, x]: any) => (
+                {[['Test split', test, v1.test], ['Held-out shifted test (seed 7)', shifted, v1.shifted_B]].map(([label, x, before]: any) => (
                   <div key={label} className="rounded-2xl border border-ink/10 p-3">
                     <p className="text-[12px] text-ink/60">{label}</p>
                     <p className="font-display text-[26px] leading-none font-bold">{x.macro_f1 != null ? fmtNum(x.macro_f1, 3) : '—'}</p>
+                    {before != null && <p className="mt-1 text-[11.5px] text-ink/55">was {fmtNum(before, 3)} with pattern_v1</p>}
                     <p className="mt-1 text-[11.5px] text-ink/55">macro-F1{x.false_alarm_rate != null ? ` · ${pct(x.false_alarm_rate)} of normal days called a loss` : ''}</p>
                   </div>
                 ))}
               </div>
               {recall && (
                 <div className="mt-3" style={tone('flow')}>
-                  <p className="mb-1.5 text-[12px] text-ink/60">Recall per class (test split)</p>
+                  <p className="mb-1.5 text-[12px] text-ink/60">Recall per class (held-out shifted test)</p>
                   <Bars items={Object.entries(recall)} />
                 </div>
               )}

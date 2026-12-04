@@ -33,9 +33,12 @@ def build(store, roles: dict) -> dict:
         got = p["finding"] if p else None
         # a heat surge on top of a leak is still a correct "loss present" call for a leak tag
         ok = got == want or (want == "physical_loss_suspected" and got == "demand_plus_loss")
+        cset = (p or {}).get("conformal_set")
+        in_set = None if not p or cset is None else (want in cset or (want == "physical_loss_suspected" and "demand_plus_loss" in cset))
         rows.append({
             "dma_id": t["dma_id"], "ts": t["ts"], "tag": t["ground_truth_tag"], "source": t["source"], "expected": want,
             "predicted": got, "probs": p.get("probs") if p else None, "correct": ok if p else None,
+            "conformal_set": cset, "in_set": in_set,
         })
     scored = [r for r in rows if r["correct"] is not None]
     confusion = Counter((r["expected"], r["predicted"]) for r in scored)
@@ -48,6 +51,7 @@ def build(store, roles: dict) -> dict:
             "rows": rows,
             "scored": len(scored),
             "correct": sum(1 for r in scored if r["correct"]),
+            "in_set": sum(1 for r in scored if r["in_set"]),  # the tag is inside the 90% conformal prediction set
             "classes": CLASSES,
             "confusion": [{"expected": e, "predicted": p, "count": n} for (e, p), n in sorted(confusion.items())],
             "note": "Tags are the organizers' ground_truth_tag, split off at ingest and read only here. "
