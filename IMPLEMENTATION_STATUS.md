@@ -3,18 +3,19 @@
 Live tracker for `IMPLEMENTATION_PLAN.md`. Updated at the end of every phase, in the same
 commit as the code. **To resume work: read "Resume here" first.**
 
-Last updated: 2026-12-04 · after Phase 0
+Last updated: 2026-12-04 · after Phase 0, revision 2 (light theme, fonts, hero fix)
 
 ---
 
 ## Resume here
 
-- **Current state:** Phase 0 complete and pushed. Waiting for team approval of the plan and
-  the landing page before starting Phase 1.
+- **Current state:** Phase 0 complete and pushed, including the team's first review round
+  (light theme by default with a dark toggle, new typefaces, hero overflow fix). Waiting for
+  approval to start Phase 1.
 - **Next action:** Phase 1 — Supabase schema, ingest + validation + rejection log, history
   generator, platform clock, Ingest Monitor page (plan §4 and §9).
-- **Blocked on:** nothing for Phase 1 to start. Supabase keys are wanted during Phase 1
-  (without them the platform runs memory-only and says so).
+- **Blocked on:** nothing. Supabase and OpenRouter keys are in `.env` and verified. During
+  Phase 1 someone must run `supabase/schema.sql` once in the Supabase SQL editor.
 
 ## Phase board
 
@@ -39,7 +40,9 @@ Last updated: 2026-12-04 · after Phase 0
 | Services | `web` (nginx: serves the SPA, proxies `/api`) · `api` (FastAPI, single process) |
 | API | `GET /api/health` (status, version, phase, uptime, data-pack counts read from disk) · `GET /api/docs` |
 | Data pack | Mounted read-only into the API at `/data/pack` from `Data_Pack/Data_Pack/` (organizers' files untouched) |
-| Frontend | Vite + React 19 + TypeScript + Tailwind 4; react-three-fiber hero; fonts self-hosted |
+| Frontend | Vite + React 19 + TypeScript + Tailwind 4; react-three-fiber hero |
+| Theme | Light by default; sun/moon toggle in the navbar; choice stored in `localStorage` (`probaho-theme`) and applied before first paint. All colours are CSS tokens in `frontend/src/index.css`; the 3D scene has one palette per theme in `HeroScene.tsx` |
+| Typefaces | Geist (UI), Geist Mono (labels, IDs, metrics), Instrument Serif italic (accent words), Anek Bangla (Bangla) — self-hosted via `@fontsource`, no CDN |
 | Landing page | 3D DMA network hero (8 DMAs at real centroids, 2 flagged), signals, 4 roles + fusion, interactive queue-item preview (live/stale feed, EN/বাংলা), scenarios A–E, case workflow, live system-status panel |
 | Config | `.env.example` lists every variable; `.env` is git-ignored; nothing secret in the repo |
 
@@ -51,7 +54,14 @@ Last updated: 2026-12-04 · after Phase 0
 - Landing page checked in a real browser (Playwright, production Docker build) at 1440×900 and
   390×844: no console errors, no failed requests, no horizontal overflow, all four fonts loaded.
 - Interactions exercised: Feed live/stale toggle, বাংলা toggle, hover tag on `DMA-DHN-003`.
-- Not exercised by automation: step 6 of the walkthrough (stopping the API to see the red
+- Revision 2, same browser checks on the production build: page opens in light theme; toggle
+  switches to dark, is stored and survives a reload; all four typefaces load; the hero label
+  clears the navbar by 40–233 px at 1280×600, 1366×768, 1440×900, 1520×700 and 1900×876; no
+  console errors; no mobile overflow.
+- Credentials checked with read-only calls (no values printed or logged): both OpenRouter keys
+  answer 200 and are free-tier; Supabase REST answers 200 with the service-role key and has
+  no tables yet.
+- Not exercised by automation: step 7 of the walkthrough (stopping the API to see the red
   "API unreachable" state) — left for the manual walkthrough.
 
 ## Decisions log
@@ -63,14 +73,18 @@ Last updated: 2026-12-04 · after Phase 0
 | 2026-12-04 | In-memory working copy + Supabase write-through | Fast ranking path, survives venue network loss as read-only snapshot |
 | 2026-12-04 | Platform replay clock = latest ingested event time | Data is dated 2025; wall-clock staleness would be meaningless |
 | 2026-12-04 | LLM = OpenRouter `google/gemma-4-31b-it:free` with fallbacks, never on the ranking path | Free, multilingual; free tier is 20 req/min, 50 req/day (1000/day with ≥ $10 lifetime credit) |
-| 2026-12-04 | Commits pushed straight to `main`, sole author, no co-author trailer | Team instruction |
+| 2026-12-04 | Commits pushed straight to `main`, sole author (the machine's git identity, confirmed by the team), no co-author trailer | Team instruction |
+| 2026-12-04 | **Light theme is the default**, dark is a toggle; applies to every future screen | Team instruction after first review |
+| 2026-12-04 | Typefaces: Geist + Geist Mono + Instrument Serif italic + Anek Bangla | Team asked for more polished type. No source documents what hackathon winners use; current SaaS-gallery and pairing guides converge on Geist with Geist Mono for labels and Instrument Serif for accents |
+| 2026-12-04 | OpenRouter key pool: every `.env` variable whose name contains `openrouter` is a key; rotate on 429/401 | Team supplied two free-tier keys under custom names; each key has its own daily cap |
 
 ## Open items for the team
 
-1. Approve (or rename) the product name "Probaho".
-2. Supabase project URL + service-role key in `.env` (Phase 1).
-3. OpenRouter API key in `.env` (Phase 6). A one-time $10 top-up raises the free-model cap from 50 to 1000 requests/day — recommended before demo day.
+1. ~~Product name~~ — "Probaho" approved.
+2. ~~Supabase keys~~ — in `.env`, verified. Remaining: run `supabase/schema.sql` once (Phase 1).
+3. ~~OpenRouter keys~~ — two free-tier keys in `.env`, verified. Optional: a one-time $10 top-up on one account raises its free-model cap to 1000 requests/day; worth it before demo day.
 4. Contabo VPS IP + SSH key (Phase 9).
+5. Approval to start Phase 1.
 
 ## Known limitations right now
 

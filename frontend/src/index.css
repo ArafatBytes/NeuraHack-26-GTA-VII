@@ -1,21 +1,46 @@
 @import "tailwindcss";
 
+/* Light is the default theme. Dark overrides the same tokens below, so every utility
+   (bg-bg, text-ink/60, border-accent/25 ...) follows the theme with no per-component code. */
 @theme {
+  --color-bg: #f3f6f9;
+  --color-panel: #e6ecf2;
+  --color-ink: #0a1c2e;
+  --color-accent: #0a6fae;
+  /* risk semantics only: never decoration */
+  --color-warn: #a35a00;
+  --color-crit: #c8372b;
+  --color-ok: #0f9d6b;
+
+  --font-sans: "Geist Variable", "Anek Bangla Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: "Instrument Serif", "Times New Roman", serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, Consolas, monospace;
+  --font-bn: "Anek Bangla Variable", "Geist Variable", sans-serif;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root {
+  color-scheme: light;
+  --glass-from: rgb(255 255 255 / 0.82);
+  --glass-to: rgb(255 255 255 / 0.58);
+  --glass-shadow: 0 1px 2px rgb(10 28 46 / 0.04), 0 10px 30px -12px rgb(10 28 46 / 0.14);
+  --grain: 0.035;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
   --color-bg: #03080f;
   --color-panel: #07131f;
   --color-ink: #eaf4fb;
   --color-accent: #4fd8ff;
-  /* risk semantics only: never decoration */
   --color-warn: #ffb23e;
   --color-crit: #ff6257;
   --color-ok: #3ddc97;
-
-  --font-sans: "Inter Variable", "Hind Siliguri", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-serif: "Instrument Serif", "Times New Roman", serif;
-  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
-  --font-bn: "Hind Siliguri", "Inter Variable", sans-serif;
-
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --glass-from: rgb(234 244 251 / 0.055);
+  --glass-to: rgb(234 244 251 / 0.02);
+  --glass-shadow: none;
+  --grain: 0.07;
 }
 
 html {
@@ -31,10 +56,11 @@ body {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   overflow-x: clip;
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 ::selection {
-  background: rgb(79 216 255 / 0.3);
+  background: color-mix(in srgb, var(--color-accent) 28%, transparent);
 }
 
 :focus-visible {
@@ -45,19 +71,35 @@ body {
 
 /* the one surface material, reused for nav, cards and tags */
 .glass {
-  background: linear-gradient(180deg, rgb(234 244 251 / 0.055), rgb(234 244 251 / 0.02));
-  border: 1px solid rgb(234 244 251 / 0.1);
+  background: linear-gradient(180deg, var(--glass-from), var(--glass-to));
+  border: 1px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
+  box-shadow: var(--glass-shadow);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
+}
+
+/* Hero text protection. Phones: the copy sits on solid background and the 3D model shows
+   only in the band above it. Wider screens: copy on the left, model on the right. */
+.hero-scrim {
+  --clear: color-mix(in srgb, var(--color-bg) 0%, transparent);
+  background: linear-gradient(to top, var(--color-bg) 60%, var(--clear) 80%);
+}
+@media (min-width: 48rem) {
+  .hero-scrim {
+    background:
+      linear-gradient(to top, var(--color-bg) 3%, var(--clear) 42%),
+      linear-gradient(to right, color-mix(in srgb, var(--color-bg) 84%, transparent) 0%, var(--clear) 52%);
+  }
 }
 
 /* micro-label system */
 .label {
   font-family: var(--font-mono);
   font-size: 11px;
-  letter-spacing: 0.18em;
+  font-weight: 500;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: rgb(234 244 251 / 0.5);
+  color: color-mix(in srgb, var(--color-ink) 55%, transparent);
 }
 
 /* film grain: unifies the 3D canvas and the UI, hides gradient banding */
@@ -66,7 +108,7 @@ body {
   inset: 0;
   z-index: 100;
   pointer-events: none;
-  opacity: 0.07;
+  opacity: var(--grain);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 

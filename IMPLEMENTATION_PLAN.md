@@ -138,11 +138,12 @@ Sources: [Frontiers in Water 2025 — MNF/night consumption](https://www.frontie
 | Layer | Choice | Why |
 |---|---|---|
 | Frontend | React + Vite + TypeScript + Tailwind, `three` / react-three-fiber (3D), MapLibre GL (3D extruded DMA map), Recharts, `motion` | Fast to build, 3D without tokens or paid tiles |
+| Theme and type | **Light by default**, dark via a toggle (remembered per browser); all colours are CSS tokens, so every screen follows the theme. Geist (UI), Geist Mono (labels, IDs, metrics), Instrument Serif italic (accent words), Anek Bangla (Bangla) — all self-hosted | Team decision 2026-12-04; Geist + Geist Mono + Instrument Serif is the pairing current SaaS galleries converge on |
 | Backend | Python 3.12 + FastAPI + uvicorn (single process) | ML ecosystem; one service to keep alive |
 | Intelligence | numpy, scikit-learn, scipy (CPU only) | Statement asks for CPU-friendly techniques |
 | Validation | `jsonschema` against the organizers' schema files | Reuse the given schemas instead of re-typing them |
 | Database | Supabase cloud (PostgREST over `httpx`, service-role key server-side only) | User requirement; one-time `supabase/schema.sql` |
-| LLM | OpenRouter: `google/gemma-4-31b-it:free` → `google/gemma-4-26b-a4b-it:free` → `openrouter/free` | Free, strong multilingual (Bangla); checked against the live model list 2026-12-04 |
+| LLM | OpenRouter: `google/gemma-4-31b-it:free` → `google/gemma-4-26b-a4b-it:free` → `openrouter/free`; **key pool** built from every `.env` variable whose name contains `openrouter`, rotating to the next key on 429/401 | Free, strong multilingual (Bangla); checked against the live model list 2026-12-04; two free-tier keys double the daily cap |
 | Edge | nginx (serves the SPA, proxies `/api`) | One public port |
 | Observability | prometheus-client, JSON logs, Prometheus + Grafana (provisioned) | "Recommended" tooling in §11 |
 | Load test | k6 in a compose profile | Standard, reportable p50/p95/error rate |
@@ -346,8 +347,10 @@ WO age + raw report count, with a manual-review flag on every row and a banner.
 | `/app/docs` | Architecture diagram, data note, responsible-design note |
 
 Role switcher (Coordinator / Crew lead / NRW analyst) changes the acting user and which
-actions are offered. Design language: near-black navy, one cyan accent, amber/red reserved
-for risk semantics, Inter + Instrument Serif + Hind Siliguri (Bangla), 3D map and scenes.
+actions are offered. Design language: light theme by default (cool off-white, deep navy ink,
+one blue accent) with a dark toggle; amber/red reserved for risk semantics; Geist + Geist
+Mono + Instrument Serif + Anek Bangla; 3D map and scenes. Maps, charts and 3D scenes must
+read their colours from the theme tokens.
 
 ---
 
@@ -407,6 +410,6 @@ extra chart polish.
 
 | Item | Needed by | Without it |
 |---|---|---|
-| Supabase URL + service-role key (+ run `supabase/schema.sql` once in the SQL editor) | Phase 1 | Runs memory-only with a banner |
-| OpenRouter API key (ideally an account with ≥ $10 lifetime credit → 1000 free req/day) | Phase 6 | Template explanations only |
+| Supabase URL + service-role key | **Received and verified 2026-12-04** (REST reachable, no tables yet). Still needed in Phase 1: run `supabase/schema.sql` once in the SQL editor | Runs memory-only with a banner |
+| OpenRouter API keys | **Received and verified 2026-12-04**: two free-tier keys (`omarhoque_openrouter_api`, `salamapi_openrouter`). A ≥ $10 lifetime top-up on either would lift its cap to 1000 req/day | Template explanations only |
 | Contabo VPS IP + SSH key | Phase 9 | Local demo only |

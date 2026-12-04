@@ -1,4 +1,4 @@
-import { Activity, ArrowDown, ArrowUpRight, Gauge, MessagesSquare, Scale } from 'lucide-react'
+import { Activity, ArrowDown, ArrowUpRight, Gauge, MessagesSquare, Moon, Scale, Sun } from 'lucide-react'
 import { motion } from 'motion/react'
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 
@@ -34,6 +34,24 @@ function useHealth() {
     }
   }, [])
   return { health, down }
+}
+
+/* ---------- theme: light by default, remembered per browser ---------- */
+
+type Theme = 'light' | 'dark'
+
+function useTheme() {
+  // index.html has already set data-theme before first paint; start from that
+  const [theme, setTheme] = useState<Theme>(() => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'))
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    try {
+      localStorage.setItem('probaho-theme', theme)
+    } catch {
+      /* private mode: the choice just does not persist */
+    }
+  }, [theme])
+  return { theme, toggle: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')) }
 }
 
 /* ---------- small building blocks ---------- */
@@ -211,6 +229,7 @@ function PriorityPreview() {
 
 export default function App() {
   const { health, down } = useHealth()
+  const { theme, toggle } = useTheme()
   const online = !!health && !down
   const statusText = online ? 'API online' : down ? 'API unreachable' : 'Checking API'
   const dot = `size-1.5 rounded-full ${online ? 'bg-ok' : down ? 'bg-crit' : 'bg-ink/40'}`
@@ -241,30 +260,38 @@ export default function App() {
               </a>
             ))}
           </div>
-          <a href="#status" className="flex h-10 items-center gap-2.5 rounded-md border border-ink/10 px-3.5 text-[13px] text-ink/80 transition-colors duration-200 hover:border-ink/25 hover:text-ink">
-            <span className={dot} />
-            {statusText}
-          </a>
+          <div className="flex items-center gap-2">
+            <a href="#status" className="flex h-10 items-center gap-2.5 rounded-md border border-ink/10 px-3.5 text-[13px] text-ink/80 transition-colors duration-200 hover:border-ink/25 hover:text-ink">
+              <span className={dot} />
+              {statusText}
+            </a>
+            <button
+              type="button"
+              onClick={toggle}
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="grid size-10 place-items-center rounded-md border border-ink/10 text-ink/70 transition-colors duration-200 hover:border-ink/25 hover:text-ink"
+            >
+              {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            </button>
+          </div>
         </motion.nav>
       </header>
 
       <main>
         {/* ---------- hero ---------- */}
-        <section id="top" className="relative h-dvh min-h-[940px] overflow-hidden md:min-h-[700px]">
+        <section id="top" className="relative flex min-h-[max(100dvh,940px)] flex-col overflow-hidden md:min-h-dvh">
           <div className="absolute inset-0">
             <SceneBoundary>
               <Suspense fallback={null}>
-                <HeroScene />
+                <HeroScene dark={theme === 'dark'} />
               </Suspense>
             </SceneBoundary>
           </div>
           {/* text protection on the left, and a melt into the next section at the bottom */}
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{ background: 'linear-gradient(to top, #03080f 3%, rgba(3,8,15,0) 42%), linear-gradient(to right, rgba(3,8,15,0.82) 0%, rgba(3,8,15,0) 52%)' }}
-          />
+          <div className="hero-scrim pointer-events-none absolute inset-0" />
 
-          <div className="pointer-events-none relative z-10 mx-auto flex h-full max-w-[1320px] flex-col justify-end px-5 pb-8 md:px-12 md:pb-10">
+          <div className="pointer-events-none relative z-10 mx-auto flex w-full max-w-[1320px] flex-1 flex-col justify-end px-5 pt-28 pb-8 md:px-12 md:pb-10">
             <Rise delay={0.15}>
               <p className="label flex items-center gap-3">
                 <span className="h-px w-8 bg-accent" />
@@ -272,7 +299,7 @@ export default function App() {
               </p>
             </Rise>
             <Rise delay={0.28}>
-              <h1 className="mt-6 text-[clamp(2.75rem,7.4vw,6.5rem)] leading-[0.94] font-medium tracking-[-0.045em]">
+              <h1 className="mt-6 text-[clamp(2.75rem,min(7.4vw,11.5vh),6.5rem)] leading-[0.94] font-medium tracking-[-0.045em]">
                 Find the water
                 <br />
                 before it’s <Em>lost.</Em>
@@ -296,7 +323,7 @@ export default function App() {
               </a>
             </Rise>
 
-            <Rise delay={0.72} className="mt-12 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-ink/10 pt-6 md:mt-14 md:grid-cols-4">
+            <Rise delay={0.72} className="mt-10 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-ink/10 pt-6 md:mt-[min(3.5rem,5vh)] md:grid-cols-4">
               {STATS.map(([n, l]) => (
                 <div key={l}>
                   <p className="text-[26px] leading-none font-light tracking-[-0.03em] tabular-nums">{n}</p>

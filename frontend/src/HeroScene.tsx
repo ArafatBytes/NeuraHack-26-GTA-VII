@@ -28,10 +28,13 @@ const DMAS = [
 
 const EDGES: [number, number][] = [[7, 2], [2, 3], [2, 0], [0, 1], [1, 5], [5, 6], [6, 4], [1, 6]]
 const PER_PIPE = 6
-const ACCENT = '#4fd8ff'
-const WARN = '#ffb23e'
-const CRIT = '#ff6257'
-const riskColor = (r: number) => (r >= 0.9 ? CRIT : r > 0 ? WARN : ACCENT)
+// one palette per theme; the canvas is transparent, so `fog` must equal the page background
+const PALETTES = {
+  dark: { fog: '#03080f', city: '#173f5a', grid: '#12384f', gridFine: '#0a2031', pipe: '#4fd8ff', pipeOpacity: 0.55, dot: '#c8f3ff', calm: '#4fd8ff', warn: '#ffb23e', crit: '#ff6257', sun: '#bfeaff', glow: 0.55 },
+  light: { fog: '#f3f6f9', city: '#c3d1de', grid: '#b4c4d3', gridFine: '#d6e0e9', pipe: '#2f97d1', pipeOpacity: 0.9, dot: '#07507f', calm: '#1c8ccb', warn: '#f29d0c', crit: '#e5483b', sun: '#ffffff', glow: 0.25 },
+}
+type Palette = (typeof PALETTES)['dark']
+const riskColor = (r: number, pal: Palette) => (r >= 0.9 ? pal.crit : r > 0 ? pal.warn : pal.calm)
 
 // deterministic so the skyline is identical on every load
 function mulberry32(seed: number) {
@@ -56,7 +59,7 @@ const CURVES = EDGES.map(([a, b]) => {
 // buildings keep clear of DMA plates and of the mains, so pipes are never hidden
 const KEEP_CLEAR = [...DMAS.map((d) => ({ p: d.pos, r: d.radius + 0.24 })), ...CURVES.flatMap((c) => c.getPoints(14).map((p) => ({ p, r: 0.3 })))]
 
-function City() {
+function City({ pal }: { pal: Palette }) {
   const matrices = useMemo(() => {
     const rand = mulberry32(14)
     const out: THREE.Matrix4[] = []
@@ -83,12 +86,12 @@ function City() {
       args={[undefined, undefined, matrices.length]}
     >
       <boxGeometry />
-      <meshStandardMaterial color="#173f5a" roughness={0.8} metalness={0.15} />
+      <meshStandardMaterial color={pal.city} roughness={0.8} metalness={0.15} />
     </instancedMesh>
   )
 }
 
-function Pipes() {
+function Pipes({ pal }: { pal: Palette }) {
   const flow = useRef<THREE.InstancedMesh>(null)
   const curves = CURVES
   const dummy = useMemo(() => new THREE.Object3D(), [])
@@ -109,20 +112,20 @@ function Pipes() {
       {curves.map((curve, i) => (
         <mesh key={i}>
           <tubeGeometry args={[curve, 24, 0.028, 6]} />
-          <meshBasicMaterial color={ACCENT} transparent opacity={0.55} />
+          <meshBasicMaterial color={pal.pipe} transparent opacity={pal.pipeOpacity} />
         </mesh>
       ))}
       <instancedMesh ref={flow} args={[undefined, undefined, curves.length * PER_PIPE]}>
         <sphereGeometry args={[0.045, 8, 8]} />
-        <meshBasicMaterial color="#c8f3ff" />
+        <meshBasicMaterial color={pal.dot} />
       </instancedMesh>
     </>
   )
 }
 
-function Dma({ d, hovered, onHover }: { d: (typeof DMAS)[number]; hovered: boolean; onHover: (id: string | null) => void }) {
+function Dma({ d, hovered, onHover, pal }: { d: (typeof DMAS)[number]; hovered: boolean; onHover: (id: string | null) => void; pal: Palette }) {
   const rings = useRef<THREE.Group>(null)
-  const color = riskColor(d.risk)
+  const color = riskColor(d.risk, pal)
   const geometry = useMemo(() => new THREE.CylinderGeometry(d.radius, d.radius, d.height, 6), [d])
   const edges = useMemo(() => new THREE.EdgesGeometry(geometry), [geometry])
 
@@ -146,7 +149,7 @@ function Dma({ d, hovered, onHover }: { d: (typeof DMAS)[number]; hovered: boole
         }}
         onPointerOut={() => onHover(null)}
       >
-        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={hovered ? 1.1 : 0.55} transparent opacity={d.risk > 0 ? 0.42 : 0.3} roughness={0.4} />
+        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={hovered ? pal.glow * 2 : pal.glow} transparent opacity={d.risk > 0 ? 0.5 : 0.36} roughness={0.4} />
       </mesh>
       <lineSegments geometry={edges} position-y={d.height / 2}>
         <lineBasicMaterial color={color} transparent opacity={0.9} />
@@ -166,8 +169,9 @@ function Dma({ d, hovered, onHover }: { d: (typeof DMAS)[number]; hovered: boole
 }
 
 type Tags = RefObject<(HTMLDivElement | null)[]>
+const NAV_CLEARANCE = 84 // px: navbar bottom edge plus a small gap
 
-function Network({ hovered, onHover, tags }: { hovered: string | null; onHover: (id: string | null) => void; tags: Tags }) {
+function Network({ hovered, onHover, tags, pal }: { hovered: string | null; onHover: (id: string | null) => void; tags: Tags; pal: Palette }) {
   const group = useRef<THREE.Group>(null)
   const v = useMemo(() => new THREE.Vector3(), [])
   const width = useThree((s) => s.size.width)
@@ -193,25 +197,28 @@ function Network({ hovered, onHover, tags }: { hovered: string | null; onHover: 
       const el = tags.current[i]
       if (!el) return
       group.current!.localToWorld(v.set(d.pos.x, d.height + 0.25, d.pos.z)).project(camera)
-      el.style.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px) translate(-50%, -100%)`
+      // never let a tag slide under the fixed navbar on short screens
+      const y = Math.max(((1 - v.y) / 2) * size.height, NAV_CLEARANCE + el.offsetHeight)
+      el.style.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${y}px) translate(-50%, -100%)`
     })
   })
 
   return (
     <group position={offset} scale={compact ? 0.42 : 1}>
       <group ref={group} rotation-y={turn}>
-        <gridHelper args={[44, 88, '#12384f', '#0a2031']} />
-        <City />
-        <Pipes />
+        <gridHelper args={[44, 88, pal.grid, pal.gridFine]} />
+        <City pal={pal} />
+        <Pipes pal={pal} />
         {DMAS.map((d) => (
-          <Dma key={d.id} d={d} hovered={hovered === d.id} onHover={onHover} />
+          <Dma key={d.id} d={d} hovered={hovered === d.id} onHover={onHover} pal={pal} />
         ))}
       </group>
     </group>
   )
 }
 
-export default function HeroScene() {
+export default function HeroScene({ dark }: { dark: boolean }) {
+  const pal = dark ? PALETTES.dark : PALETTES.light
   const [hovered, setHovered] = useState<string | null>(null)
   const tags = useRef<(HTMLDivElement | null)[]>([])
   return (
@@ -225,10 +232,10 @@ export default function HeroScene() {
         aria-label="3D model of eight district metering areas connected by water mains, two of them flagged as suspected loss"
         role="img"
       >
-        <fog attach="fog" args={['#03080f', 11, 27]} />
-        <ambientLight intensity={0.9} />
-        <directionalLight position={[4, 9, 6]} intensity={1.6} color="#bfeaff" />
-        <Network hovered={hovered} onHover={setHovered} tags={tags} />
+        <fog attach="fog" args={[pal.fog, 11, 27]} />
+        <ambientLight intensity={dark ? 0.9 : 1.5} />
+        <directionalLight position={[4, 9, 6]} intensity={dark ? 1.6 : 2.2} color={pal.sun} />
+        <Network hovered={hovered} onHover={setHovered} tags={tags} pal={pal} />
       </Canvas>
 
       {/* DMA tags are plain DOM, positioned every frame by Network */}
@@ -245,7 +252,7 @@ export default function HeroScene() {
               style={{ display: d.risk > 0 || isHovered ? 'block' : 'none', zIndex: isHovered ? 2 : 1 }}
             >
               <div className="flex items-center gap-1.5 font-mono text-[10px] tracking-[0.12em] text-ink/90">
-                <span className="size-1.5 rounded-full" style={{ background: riskColor(d.risk) }} />
+                <span className="size-1.5 rounded-full" style={{ background: riskColor(d.risk, pal) }} />
                 {d.id}
               </div>
               <div className={`mt-0.5 text-[11px] text-ink/60 ${isHovered ? 'block' : 'hidden md:block'}`}>{isHovered ? `${d.name} · ${d.note}` : d.note}</div>
