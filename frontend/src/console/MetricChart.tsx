@@ -138,7 +138,7 @@ function Plot({ pts, metric, w }: { pts: Pt[]; metric: MetricDef; w: number }) {
             <g key={t}>
               <line x1={PAD.l} x2={w - PAD.r} y1={y(t)} y2={y(t)} stroke="currentColor" strokeOpacity={t === 0 && lo < 0 ? 0.35 : 0.08} />
               <text x={PAD.l - 10} y={y(t)} dy="0.32em" textAnchor="end" fontSize="11" className="fill-ink/55 tabular-nums" fontFamily="var(--font-mono)">
-                {fmtNum(t)}
+                {fmtNum(t, 3)}
               </text>
             </g>
           ))}

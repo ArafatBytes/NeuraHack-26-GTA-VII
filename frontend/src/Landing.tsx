@@ -430,8 +430,8 @@ export default function Landing() {
               {statusText}
             </a>
             <ThemeButton theme={theme} toggle={toggle} />
-            <Link to="/app/ingest" className="bg-brand hidden h-10 items-center gap-2 rounded-xl px-4 text-[13.5px] font-semibold shadow-[0_10px_24px_-12px_var(--color-accent)] transition-transform duration-200 hover:-translate-y-0.5 sm:flex">
-              Open console
+            <Link to="/app/ingest" aria-label="Open console" className="bg-brand flex h-10 items-center gap-2 rounded-xl px-3 text-[13.5px] font-semibold shadow-[0_10px_24px_-12px_var(--color-accent)] transition-transform duration-200 hover:-translate-y-0.5 sm:px-4">
+              <span className="hidden sm:inline">Open console</span>
               <ArrowUpRight className="size-4" />
             </Link>
           </div>

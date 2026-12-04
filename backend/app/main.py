@@ -10,15 +10,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from .db import DbError, Supabase
 from .ingest import BOUNDARIES, ENTITIES, MAX_FILE_BYTES
 from . import overview as overview_mod
+from . import roles as roles_mod
+from . import validation as validation_mod
 from .logs import log_event
 from .store import Store, public
 
-VERSION = "0.2.0"
-PHASE = 1
+VERSION = "0.3.0"
+PHASE = 2
 DATA_PACK_DIR = Path(os.environ.get("DATA_PACK_DIR", "/data/pack"))
 DB_CHECK_SECONDS = 30
 STARTED = time.monotonic()
@@ -29,13 +32,13 @@ store: Store | None = None
 def _watch_db(stop: threading.Event) -> None:
     """Keep the database status honest without putting a network call in /api/health."""
     while not stop.wait(DB_CHECK_SECONDS):
-        before = store.db.status
-        store.db.check()
-        if before != "connected" and store.db.usable and store.pending_sync:
-            try:
+        try:
+            store.db.check()
+            # retry on every tick while anything is unsynced: a failed write keeps the status "connected"
+            if store.db.usable and (store.pending_sync or store.pending_reset or store.seeded_offline):
                 store.sync_all()
-            except DbError as e:
-                log_event("db.write_failed", level="error", stage="auto_sync", error=str(e)[:300])
+        except Exception as e:  # noqa: BLE001 — the watcher must outlive any single failure
+            log_event("db.watch_failed", level="error", error=f"{type(e).__name__}: {str(e)[:300]}")
 
 
 @asynccontextmanager
@@ -66,6 +69,54 @@ def _pack_summary() -> dict:
     }
 
 
+# ---------- intelligence ----------
+
+_roles_cache: tuple[int, frozenset, dict] | None = None
+disabled_roles: set[str] = set()  # chaos control: roles switched off by the operator
+_roles_lock = threading.Lock()
+
+
+def intelligence() -> dict:
+    """All role outputs for the current data, computed once per state version."""
+    global _roles_cache
+    with _roles_lock:
+        key = (store.version, frozenset(disabled_roles))
+        if _roles_cache is None or _roles_cache[:2] != key:
+            t0 = time.perf_counter()
+            ctx = roles_mod.build_ctx(store)
+            result = roles_mod.run_all(ctx, key[1])
+            _roles_cache = (*key, {"clock": store.clock(), "state_version": key[0], "computed_ms": round((time.perf_counter() - t0) * 1000, 1), "roles": result})
+        return _roles_cache[2]
+
+
+def roles_health() -> list[dict]:
+    r = intelligence()["roles"]
+    return [{k: v.get(k) for k in ("role", "title", "version", "status", "error", "latency_ms")} | {"dmas": len(v.get("dmas", {}))} for v in r.values()]
+
+
+@app.get("/api/intelligence")
+def get_intelligence() -> dict:
+    return intelligence()
+
+
+@app.get("/api/intelligence/roles")
+def get_roles() -> list[dict]:
+    return roles_health()
+
+
+@app.get("/api/intelligence/dma/{dma_id}")
+def get_intelligence_dma(dma_id: str) -> dict:
+    if dma_id not in store.dma_ids():
+        raise HTTPException(404, f"{dma_id} is not in dma_master")
+    r = intelligence()
+    return {"clock": r["clock"], "dma_id": dma_id, "roles": {n: {**{k: v.get(k) for k in ("role", "title", "version", "status", "error")}, "output": v["dmas"].get(dma_id)} for n, v in r["roles"].items()}}
+
+
+@app.get("/api/validation")
+def get_validation() -> dict:
+    return validation_mod.build(store, intelligence()["roles"])
+
+
 @app.get("/api/health")
 def health() -> dict:
     s = store.summary()
@@ -80,6 +131,7 @@ def health() -> dict:
         "db": s["db"],
         "clock": s["clock"],
         "ingest": {**s["totals"], "state_version": s["state_version"], "loaded_from": s["loaded_from"]},
+        "roles": roles_health(),
     }
 
 
@@ -107,7 +159,8 @@ async def ingest_upload(file: UploadFile = File(...), entity: str = Form("auto")
         raise HTTPException(422, f"entity must be 'auto' or one of: {', '.join([*ENTITIES, BOUNDARIES.name])}")
     data = await file.read(MAX_FILE_BYTES + 1)
     name = Path(file.filename or "upload").name[:120]
-    b = store.ingest_bytes(entity, data, filename=name, source="upload")
+    # ingest (and its database write) runs off the event loop, so a slow database never freezes the API
+    b = await run_in_threadpool(store.ingest_bytes, entity, data, filename=name, source="upload")
     return {**b.summary(), "error": b.error, "rejections": [public(r) for r in b.rejections][:200]}
 
 
@@ -146,9 +199,14 @@ def admin_db_reconnect() -> dict:
     result = {"db": store.db_state(), "synced": False}
     if store.db.usable:
         try:
-            result["synced"] = store.sync_all()["synced"]
-        except DbError as e:
-            result["error"] = str(e)[:300]
+            r = store.sync_all()
+            result["synced"] = r["synced"]
+            if r.get("reloaded"):
+                result["reloaded"] = True
+            if r.get("errors"):
+                result["error"] = "; ".join(r["errors"])[:300]
+        except Exception as e:  # noqa: BLE001
+            result["error"] = f"{type(e).__name__}: {str(e)[:300]}"
     result["db"] = store.db_state()
     return result
 

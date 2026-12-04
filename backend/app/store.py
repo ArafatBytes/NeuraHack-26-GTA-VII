@@ -17,9 +17,11 @@ from pathlib import Path
 
 from .db import DbError, Supabase
 from .ingest import BOUNDARIES, ENTITIES, Batch, ParseError, Schemas, parse_file, run_batch, run_boundaries, square_polygon, to_utc
-from .logs import log_event
+from .logs import log_event, redact
 
 BST = timezone(timedelta(hours=6))
+MAX_REJECTIONS_KEPT = 200  # per batch, in memory and in the database; the count is always exact
+MAX_REJECTIONS_LOGGED = 20
 LIVE_HISTORY = Path(__file__).parent / "data" / "live_history.csv"
 
 # Baseline load, in reference order: the master list first, then everything that points at it.
@@ -73,6 +75,10 @@ class Store:
         self.loaded_from = "none"
         self.pending_sync = False  # memory holds data that never reached the database
         self._defer_writes = False  # while seeding: one bulk sync at the end instead of a write per batch
+        self.write_lock = threading.Lock()  # database writes, one at a time and in arrival order, outside self.lock
+        self.seeded_offline = False  # seeded from the Data_Pack while the database was away
+        self.pending_reset = False  # a reset happened while the database was away
+        self.offline_inputs: list[tuple] = []  # raw ingests made while seeded_offline, replayed after reload
 
     # ---------- lifecycle ----------
 
@@ -80,13 +86,24 @@ class Store:
         self.db.check()
         if self.db.usable:
             try:
-                if self.db.count("dma_master") > 0:
+                # ingest_batches is written last by sync_all: rows without it mean an interrupted seed
+                if self.db.count("dma_master") > 0 and self.db.count("ingest_batches") > 0:
                     self._load_from_db()
                     return
             except DbError as e:
                 log_event("db.load_failed", level="error", error=str(e)[:300])
                 self.db.status, self.db.detail = "unreachable", f"load failed: {str(e)[:150]}"
+                self._clear()
+        # The database may hold newer state than the Data_Pack; remember to reload it, not overwrite it.
+        self.seeded_offline = self.db.enabled and not self.db.usable
         self.seed_baseline()
+
+    def _clear(self) -> None:
+        for t in self.tables.values():
+            t.clear()
+        self.truth.clear()
+        self.batches.clear()
+        self.rejections.clear()
 
     def reset(self) -> None:
         with self.lock:
@@ -95,14 +112,14 @@ class Store:
                     self.db.rpc("probaho_reset")
                 except DbError as e:
                     log_event("db.reset_failed", level="error", error=str(e)[:300])
-                    self.pending_sync = True
-            for t in self.tables.values():
-                t.clear()
-            self.truth.clear()
-            self.batches.clear()
-            self.rejections.clear()
+                    self.pending_reset = True
+            elif self.db.enabled:
+                self.pending_reset = True  # carried out as soon as the database is back
+            self.seeded_offline = False
+            self.offline_inputs.clear()
+            self._clear()
             self.seed_baseline()
-            log_event("state.reset", version=self.version)
+            log_event("state.reset", version=self.version, db_reset_pending=self.pending_reset)
 
     def seed_baseline(self) -> None:
         with self.lock:
@@ -121,12 +138,7 @@ class Store:
                         batch["db_sync"] = "memory_only"
                 self.pending_sync = self.db.enabled
             else:
-                try:
-                    self.sync_all()
-                except DbError as e:
-                    log_event("db.write_failed", level="error", stage="seed", error=str(e)[:300])
-                    self.db.check()
-                    self.pending_sync = True
+                self.sync_all()
 
     def _seed_boundaries(self) -> None:
         path = self.pack / "samples" / "dma_boundaries.geojson"
@@ -145,6 +157,7 @@ class Store:
     def _load_from_db(self) -> None:
         t0 = time.perf_counter()
         with self.lock:
+            self._clear()
             for t in TABLES:
                 for row in self.db.select_all(t):
                     row = _norm(row)
@@ -155,34 +168,70 @@ class Store:
             for row in self.db.select_all("ingest_batches", order="seq.asc"):
                 row.pop("seq", None)
                 self.batches.appendleft(_norm(row))
-            # newest batch first, rows of one batch in file order (ids were assigned in that order)
+            # newest batch first, rows of one batch in file order (ids were assigned in that order); keep the newest
             newest = {b["batch_id"]: i for i, b in enumerate(self.batches)}
             rows = [_norm(r) for r in self.db.select_all("ingest_rejections", order="id.asc")]
-            for row in sorted(rows, key=lambda r: (newest.get(r["batch_id"], len(newest)), r["id"])):
+            for row in sorted(rows, key=lambda r: (newest.get(r["batch_id"], len(newest)), r["id"]))[: self.rejections.maxlen]:
                 row.pop("id", None)
                 row["_synced"] = True
                 self.rejections.append(row)
             self.version += 1
             self.loaded_from = "supabase"
+            self.pending_sync = False
         log_event("state.loaded", source="supabase", rows=sum(len(t) for t in self.tables.values()), ms=round((time.perf_counter() - t0) * 1000))
 
     def sync_all(self) -> dict:
-        """Push the whole in-memory state to Supabase (after the schema is installed, or after an outage)."""
+        """Bring Supabase and memory together after the schema appears or after an outage."""
         with self.lock:
             if not self.db.usable:
                 return {"synced": False, "db_status": self.db.status}
+            try:
+                if self.seeded_offline and not self.pending_reset and self.db.count("dma_master") > 0:
+                    # Booted from the Data_Pack while the database was away: the database holds the real
+                    # state. Reload it, then replay whatever was ingested in the meantime.
+                    inputs = list(self.offline_inputs)
+                    self.seeded_offline = False
+                    self.offline_inputs.clear()
+                    self._load_from_db()
+                    for entity, data, filename, source in inputs:
+                        self.ingest_bytes(entity, data, filename=filename, source=source)
+                    log_event("db.reloaded", replayed=len(inputs))
+                    return {"synced": True, "reloaded": True, "replayed": len(inputs), "db_status": self.db.status}
+                if self.pending_reset:
+                    self.db.rpc("probaho_reset")
+                    self.pending_reset = False
+            except DbError as e:
+                self.db.check()
+                return {"synced": False, "db_status": self.db.status, "errors": [str(e)[:200]]}
+            errors = []
+
+            def push(fn, *args):
+                try:
+                    fn(*args)
+                except (DbError, ValueError, TypeError) as e:  # one bad table must not block the others
+                    errors.append(f"{args[0]}: {str(e)[:200]}")
+
             for t in WRITE_ORDER:
-                self.db.upsert(t, list(self.tables[t].values()), KEYS[t])
-            self.db.upsert("validation_truth", list(self.truth.values()), ("dma_id", "ts", "obs_kind"))
+                push(self.db.upsert, t, list(self.tables[t].values()), KEYS[t])
+            push(self.db.upsert, "validation_truth", list(self.truth.values()), ("dma_id", "ts", "obs_kind"))
             # oldest first, so the database's arrival sequence matches the order they were read
-            self.db.upsert("ingest_batches", [{**b, "db_sync": "synced"} for b in reversed(self.batches)], ("batch_id",))
+            push(self.db.upsert, "ingest_batches", [{**b, "db_sync": "synced"} for b in reversed(self.batches)], ("batch_id",))
             known = {b["batch_id"] for b in self.batches}  # rejections of evicted batches would break the foreign key
-            self.db.insert("ingest_rejections", [public(r) for r in reversed(self.rejections) if r["batch_id"] in known and not r.get("_synced")])
-            for r in self.rejections:
-                r["_synced"] = True
+            todo = [r for r in reversed(self.rejections) if r["batch_id"] in known and not r.get("_synced")]
+            n_err = len(errors)
+            push(self.db.insert, "ingest_rejections", [public(r) for r in todo])
+            if len(errors) == n_err:
+                for r in todo:
+                    r["_synced"] = True
+            if errors:
+                self.pending_sync = True
+                log_event("db.sync_all", level="error", errors=errors)
+                self.db.check()
+                return {"synced": False, "db_status": self.db.status, "errors": errors}
             for b in self.batches:
                 b["db_sync"] = "synced"
             self.pending_sync = False
+            self.seeded_offline = False
             log_event("db.sync_all", rows=sum(len(t) for t in self.tables.values()))
             return {"synced": True, "db_status": self.db.status}
 
@@ -192,25 +241,32 @@ class Store:
         return {k[0] for k in self.tables["dma_master"]}
 
     def ingest_bytes(self, entity: str | None, data: bytes, *, filename: str, source: str) -> Batch:
-        if entity == BOUNDARIES.name:
-            b = run_boundaries(data, filename=filename, source=source, known_dmas=self.dma_ids())
-            return self._apply(b)
+        if self.seeded_offline and not self._defer_writes and len(self.offline_inputs) < 50:
+            self.offline_inputs.append((entity, data, filename, source))  # replayed after the database is reloaded
         try:
-            rows, header = parse_file(data, filename)
-        except ParseError as e:
-            return self._apply(Batch(entity=entity or "unknown", filename=filename, source=source, error=str(e)))
-        if entity in (None, "", "auto"):
-            entity = self.schemas.detect(header)
-            if entity is None:
-                return self._apply(Batch(entity="unknown", filename=filename, source=source,
-                                         error=f"could not match the columns ({', '.join(header[:12])}) to any schema"))
-        if entity not in ENTITIES:
-            return self._apply(Batch(entity=entity, filename=filename, source=source, error=f"unknown entity {entity!r}"))
-        with self.lock:
-            b = run_batch(entity, rows, filename=filename, source=source, schemas=self.schemas, known_dmas=self.dma_ids())
+            if entity == BOUNDARIES.name or (entity in (None, "", "auto") and b'"FeatureCollection"' in data[:4096]):
+                return self._apply(run_boundaries(data, filename=filename, source=source, known_dmas=self.dma_ids()))
+            try:
+                rows, header, first = parse_file(data, filename)
+            except ParseError as e:
+                return self._apply(Batch(entity=entity or "unknown", filename=filename, source=source, error=str(e)))
+            if entity in (None, "", "auto"):
+                entity = self.schemas.detect(header)
+                if entity is None:
+                    return self._apply(Batch(entity="unknown", filename=filename, source=source,
+                                             error=f"could not match the columns ({', '.join(header[:12])}) to any schema"))
+            if entity not in ENTITIES:
+                return self._apply(Batch(entity=entity, filename=filename, source=source, error=f"unknown entity {entity!r}"))
+            with self.lock:
+                b = run_batch(entity, rows, filename=filename, source=source, schemas=self.schemas, known_dmas=self.dma_ids(), first_row=first)
             return self._apply(b)
+        except Exception as e:  # noqa: BLE001 — any unreadable input is a logged rejection, never a 500
+            log_event("ingest.failed", level="error", file=filename, error=f"{type(e).__name__}: {str(e)[:200]}")
+            return self._apply(Batch(entity=entity or "unknown", filename=filename, source=source, error=f"could not read the file ({type(e).__name__})"))
 
     def _apply(self, b: Batch) -> Batch:
+        """Memory first (under the lock), then the database (outside it, in arrival order), then the logs."""
+        b.rejections, b.warnings, b.error = redact(b.rejections), redact(b.warnings), redact(b.error)
         with self.lock:
             table = self.tables.get(b.entity)
             if table is not None:
@@ -218,28 +274,32 @@ class Store:
                     table[tuple(rec.get(k) for k in KEYS[b.entity])] = rec
             for t in b.truth:
                 self.truth[(t["dma_id"], t["ts"], t["obs_kind"])] = t
-            rejections = [{**r, "batch_id": b.batch_id, "entity": b.entity, "filename": b.filename, "received_at": b.received_at} for r in b.rejections]
             if b.error:
-                rejections = [{"batch_id": b.batch_id, "entity": b.entity, "filename": b.filename, "received_at": b.received_at,
-                               "row_number": 0, "reasons": [{"code": "unreadable_file", "field": None, "message": b.error}], "row_preview": {}}]
-                b.rejections = rejections
-            b.db_sync = self._write_through(b, rejections)
+                b.rejections = [{"row_number": 0, "reasons": [{"code": "unreadable_file", "field": None, "message": b.error}], "row_preview": {}}]
+            if b.accepted:
+                self.version += 1
+        total_rejected = len(b.rejections)
+        kept = b.rejections[:MAX_REJECTIONS_KEPT]
+        if total_rejected > len(kept):
+            b.warnings.append({"row_number": None, "code": "rejections_truncated", "message": f"{total_rejected - len(kept)} more rejected rows are counted but not listed"})
+        rejections = [{**r, "batch_id": b.batch_id, "entity": b.entity, "filename": b.filename, "received_at": b.received_at} for r in kept]
+        with self.write_lock:
+            b.db_sync = self._write_through(b, rejections, total_rejected)
+        with self.lock:
             for r in rejections:
                 r["_synced"] = b.db_sync == "synced"
-            summary = b.summary()
+            summary = {**b.summary(), "rejected": total_rejected}
             self.batches.appendleft(summary)
             for r in reversed(rejections):  # newest batch first, its rows in file order
                 self.rejections.appendleft(r)
-            if b.accepted:
-                self.version += 1
         log_event("ingest.batch", batch_id=b.batch_id, entity=b.entity, file=b.filename, source=b.source, accepted=len(b.accepted),
-                  rejected=len(b.rejections), warnings=len(b.warnings), ms=summary["duration_ms"], db_sync=b.db_sync)
-        for r in rejections:
+                  rejected=total_rejected, warnings=len(b.warnings), ms=summary["duration_ms"], db_sync=b.db_sync)
+        for r in rejections[:MAX_REJECTIONS_LOGGED]:
             log_event("ingest.reject", level="warning", batch_id=b.batch_id, entity=b.entity, file=b.filename, row=r["row_number"],
                       codes=[x["code"] for x in r["reasons"]], preview=r["row_preview"])
         return b
 
-    def _write_through(self, b: Batch, rejections: list[dict]) -> str:
+    def _write_through(self, b: Batch, rejections: list[dict], total_rejected: int) -> str:
         if self._defer_writes:
             return "deferred"
         if not self.db.usable:
@@ -249,10 +309,10 @@ class Store:
             if b.accepted and b.entity in KEYS:
                 self.db.upsert(b.entity, b.accepted, KEYS[b.entity])
             self.db.upsert("validation_truth", b.truth, ("dma_id", "ts", "obs_kind"))
-            self.db.upsert("ingest_batches", [{**b.summary(), "db_sync": "synced"}], ("batch_id",))
+            self.db.upsert("ingest_batches", [{**b.summary(), "rejected": total_rejected, "db_sync": "synced"}], ("batch_id",))
             self.db.insert("ingest_rejections", [public(r) for r in rejections])
             return "synced"
-        except DbError as e:
+        except (DbError, ValueError, TypeError) as e:
             log_event("db.write_failed", level="error", batch_id=b.batch_id, error=str(e)[:300])
             self.db.check()
             self.pending_sync = True
@@ -347,7 +407,8 @@ class Store:
             }
 
     def db_state(self) -> dict:
-        return {"status": self.db.status, "detail": self.db.detail, "checked_at": self.db.checked_at, "pending_sync": self.pending_sync}
+        return {"status": self.db.status, "detail": self.db.detail, "checked_at": self.db.checked_at,
+                "pending_sync": self.pending_sync or self.pending_reset or self.seeded_offline}
 
     def dmas(self) -> list[dict]:
         with self.lock:

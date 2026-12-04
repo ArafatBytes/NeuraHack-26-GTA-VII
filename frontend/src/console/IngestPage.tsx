@@ -5,7 +5,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react'
 import { tone, type Health } from '../shared'
 import {
-  ago, fmtDay, fmtNum, fmtStamp, post, PROV_COLOR, PROV_LABEL, provOf, SOURCE_LABEL, useApi,
+  ago, fmtDayYear, fmtNum, fmtStamp, post, PROV_COLOR, PROV_LABEL, provOf, SOURCE_LABEL, useApi,
   type Batch, type Dma, type HoldoutResult, type Metric, type Prov, type Rejection, type Summary, type UploadResult,
 } from './api'
 import MetricChart, { METRICS, type MetricDef } from './MetricChart'
@@ -143,7 +143,7 @@ function Explorer({ dmas, version }: { dmas: Dma[]; version: number }) {
   const [dma, setDma] = useState('DMA-GUL-014')
   const [metric, setMetric] = useState<MetricDef>(METRICS[0])
   const [table, setTable] = useState(false)
-  const { data: rows } = useApi<Metric[]>(`/api/dmas/${dma}/metrics`, version)
+  const { data: rows, error: rowsError } = useApi<Metric[]>(`/api/dmas/${dma}/metrics`, version)
   const sel = dmas.find((d) => d.dma_id === dma)
 
   return (
@@ -189,7 +189,7 @@ function Explorer({ dmas, version }: { dmas: Dma[]; version: number }) {
         )}
       </div>
       {!rows ? (
-        <p className="py-16 text-center text-[14px] text-ink/55">Loading rows…</p>
+        <p className="py-16 text-center text-[14px] text-ink/55">{rowsError ? `Could not load rows: ${rowsError}` : 'Loading rows…'}</p>
       ) : table ? (
         <div className="max-h-[340px] overflow-auto rounded-xl border border-ink/10">
           <table className="w-full text-left text-[13px]">
@@ -410,7 +410,7 @@ function UploadPanel({ onDone }: { onDone: () => void }) {
 
 /* ---------- holdout self-test ---------- */
 
-function HoldoutPanel({ onDone }: { onDone: () => void }) {
+function HoldoutPanel({ onDone, loaded }: { onDone: () => void; loaded: number }) {
   const [busy, setBusy] = useState(false)
   const [res, setRes] = useState<HoldoutResult | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -467,7 +467,11 @@ function HoldoutPanel({ onDone }: { onDone: () => void }) {
           </p>
         </div>
       ) : (
-        <p className="text-[13.5px] text-ink/60">Not run since this page opened. Running it adds the file’s rows to the metrics; Reset to baseline removes them.</p>
+        <p className="text-[13.5px] text-ink/60">
+          {loaded
+            ? `Already run: ${loaded} holdout row${loaded === 1 ? ' is' : 's are'} in the metrics (see Ingest batches). Run again to see the imputed fields; Reset to baseline removes them.`
+            : 'Not run since the last reset. Running it adds the file’s rows to the metrics; Reset to baseline removes them.'}
+        </p>
       )}
     </Card>
   )
@@ -475,7 +479,7 @@ function HoldoutPanel({ onDone }: { onDone: () => void }) {
 
 /* ---------- logs ---------- */
 
-function Rejections({ rows }: { rows: Rejection[] }) {
+function Rejections({ rows, total }: { rows: Rejection[]; total: number }) {
   return (
     <Card>
       <CardHead
@@ -483,7 +487,7 @@ function Rejections({ rows }: { rows: Rejection[] }) {
         toneName="crit"
         title="Rejection log"
         sub="Rows that failed schema or reference checks. Nothing from them reached the platform. Previews are PII-redacted."
-        right={<span className="rounded-full bg-crit/10 px-3 py-1 font-mono text-[12px] font-semibold text-crit">{rows.length} rows</span>}
+        right={<span className="rounded-full bg-crit/10 px-3 py-1 font-mono text-[12px] font-semibold text-crit">{rows.length < total ? `${rows.length} of ${total}` : total} rows</span>}
       />
       {rows.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-ink/15 px-6 py-10 text-center">
@@ -597,6 +601,7 @@ export default function IngestPage({ health }: { health: Health | null }) {
   const { data: rejections } = useApi<Rejection[]>('/api/ingest/rejections?limit=300', `${rev}-${version}`, 5_000)
   const { data: dmas } = useApi<Dma[]>('/api/dmas', `${rev}-${version}`)
   const [busy, setBusy] = useState<string | null>(null)
+  const [resets, setResets] = useState(0)
   const [flash, setFlash] = useState<{ tone: string; text: string } | null>(null)
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
@@ -624,7 +629,9 @@ export default function IngestPage({ health }: { health: Health | null }) {
     if (!window.confirm('Reset to baseline?\n\nThis clears uploads, test runs and the rejection log, then reloads the Data_Pack and the generated history.')) return
     act('reset', async () => {
       const r = await post<{ ms: number; summary: Summary }>('/api/admin/reset')
-      return `Reset in ${fmtNum(r.ms / 1000, 1)} s: ${r.summary.totals.accepted} rows reloaded from the Data_Pack.`
+      setResets((n) => n + 1)
+      const generated = r.summary.entities.reduce((a, e) => a + (e.by_source.generated_v1 ?? 0), 0)
+      return `Reset in ${fmtNum(r.ms / 1000, 1)} s: ${r.summary.totals.accepted} rows reloaded — ${r.summary.totals.accepted - generated} from the Data_Pack, ${generated} generated and labelled.`
     })
   }
   const reconnect = () =>
@@ -686,7 +693,7 @@ export default function IngestPage({ health }: { health: Health | null }) {
             <Stat
               label="Platform clock"
               value={s.clock.now ? s.clock.local!.slice(11, 16) : '—'}
-              sub={s.clock.now ? `BST, ${fmtDay(s.clock.now)} 2025 · from ${s.clock.basis?.split(' · ')[0]}` : 'no events yet'}
+              sub={s.clock.now ? `BST, ${fmtDayYear(`${s.clock.local!.slice(0, 10)}T00:00:00Z`)} · from ${s.clock.basis?.split(' · ')[0]}` : 'no events yet'}
               toneName="ops"
               icon={Clock3}
             />
@@ -731,13 +738,13 @@ export default function IngestPage({ health }: { health: Health | null }) {
           <div className="mt-10">{dmas && <Explorer dmas={dmas} version={version + rev} />}</div>
 
           <div className="mt-6 grid items-start gap-6 xl:grid-cols-[1.15fr_0.85fr]">
-            <Rejections rows={rejections ?? []} />
+            <Rejections rows={rejections ?? []} total={s.totals.rejected_rows} />
             <Quirks quirks={s.quirks} truth={s.totals.ground_truth_quarantined} />
           </div>
 
           <div className="mt-6 grid items-start gap-6 xl:grid-cols-2">
-            <UploadPanel onDone={bump} />
-            <HoldoutPanel onDone={bump} />
+            <UploadPanel key={`u${resets}`} onDone={bump} />
+            <HoldoutPanel key={`h${resets}`} onDone={bump} loaded={metricsEntity?.by_source.holdout ?? 0} />
           </div>
 
           <div className="mt-6">{dmas && <Geometry dmas={dmas} />}</div>

@@ -37,7 +37,7 @@ class Supabase:
             httpx.Client(
                 base_url=url.rstrip("/") + "/rest/v1",
                 headers={"apikey": service_key, "Authorization": f"Bearer {service_key}", "Content-Type": "application/json"},
-                timeout=10.0,
+                timeout=httpx.Timeout(8.0, connect=3.0),
             )
             if self.enabled
             else None

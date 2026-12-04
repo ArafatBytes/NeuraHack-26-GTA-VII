@@ -19,3 +19,8 @@ Gemma-Bhai/training_raw.csv
 Gemma-Bhai/training_features.csv
 Gemma-Bhai/shifted_test_raw.csv
 Gemma-Bhai/shifted_test_features.csv
+
+# model tournament: regenerable corpora and bulky candidate files
+backend/train/corpus/
+backend/train/candidates/*.joblib
+backend/train/candidates/*.npz

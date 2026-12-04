@@ -20,8 +20,8 @@ if not _logger.handlers:
 # such as account or national-ID numbers.
 _PII = [
     (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "[email]"),
-    (re.compile(r"(?:\+?88)?0?1[3-9]\d{8}\b"), "[phone]"),
-    (re.compile(r"(?:\+?৮৮)?০?১[৩-৯][০-৯]{8}"), "[phone]"),
+    # 01712345678, +8801712345678, +880 1712-345678, 01712 345678 … also in Bangla digits (\d matches them)
+    (re.compile(r"(?:\+?(?:88|৮৮)[0০]?[\s-]?)?[0০]?[1১][3-9৩-৯](?:[\s-]?\d){8}(?!\d)"), "[phone]"),
     (re.compile(r"\b\d{7,}\b"), "[number]"),
 ]
 
@@ -33,7 +33,7 @@ def redact(value: object) -> object:
             value = pattern.sub(mask, value)
         return value
     if isinstance(value, dict):
-        return {k: redact(v) for k, v in value.items()}
+        return {redact(k) if isinstance(k, str) else k: redact(v) for k, v in value.items()}
     if isinstance(value, list):
         return [redact(v) for v in value]
     return value

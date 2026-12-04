@@ -3,19 +3,24 @@
 Live tracker for `IMPLEMENTATION_PLAN.md`. Updated at the end of every phase, in the same
 commit as the code. **To resume work: read "Resume here" first.**
 
-Last updated: 2026-12-04 · after Phase 1 (data ingest, Ingest Monitor, no-placeholder pass)
+Last updated: 2026-12-04 · Phase 2 roles landed; model tournament and Phase 3 running
 
 ---
 
 ## Resume here
 
-- **Current state:** Phase 1 complete and pushed. Team PR `develop` → `main` merged (generator,
-  live history, `features.py`). A 5-lens adversarial review workflow of Phase 1 was launched;
-  its confirmed findings are fixed in a follow-up commit (see "Review" below once filled in).
-- **Next action:** Phase 2 — intelligence roles 1–4 with guards and evidence envelopes, the
-  Intelligence page, and validation against the quarantined ground truth (plan §5, §9).
-- **Blocked on:** nothing. One team action pending: **re-run the latest
-  `supabase/schema.sql`** (it now grants table privileges to `service_role`; see Open items).
+- **Current state:** Phase 2's four roles, validation and the Intelligence page are committed
+  (53 tests). The Phase 1 adversarial review (42 confirmed findings) is fixed.
+- **Running in background:** (1) the pattern-model tournament (HGB, LightGBM, XGBoost, RF/ET,
+  logistic/MLP, context features, soft-vote/stacking ensembles, calibration, conformal sets,
+  anomaly ensemble; protocol in `backend/train/common.py`); (2) Phase 3 (fusion + ranking,
+  crews, `/api/queue`, Command Center) with sonnet builders and opus checkers, contract in
+  `docs/QUEUE_CONTRACT.md`.
+- **Next action:** integrate the tournament winner into `roles/temporal.py` (confidence from
+  calibration, conformal set size and member disagreement), review and merge Phase 3, write the
+  Phase 3 walkthrough.
+- **Open from review:** PER-10 (duplicate rejection rows after a partially failed DB insert)
+  needs a unique index; bundle with the next schema change.
 
 ## Phase board
 
@@ -23,8 +28,8 @@ Last updated: 2026-12-04 · after Phase 1 (data ingest, Ingest Monitor, no-place
 |---|---|---|---|
 | 0 | Scaffold, Docker Compose, `/api/health`, landing page, plan/status docs | **Done** | `walkthroughs/PHASE_0_WALKTHROUGH.md` |
 | 1 | Ingest, validation, rejections, history extension, Supabase, Ingest Monitor | **Done** | `walkthroughs/PHASE_1_WALKTHROUGH.md` |
-| 2 | Intelligence roles 1–4 + Intelligence page | Not started | — |
-| 3 | Fusion, ranking, crew optimizer, Command Center | Not started | — |
+| 2 | Intelligence roles 1–4 + Intelligence page | **Roles done**; model ensemble pending | `walkthroughs/PHASE_2_WALKTHROUGH.md` |
+| 3 | Fusion, ranking, crew optimizer, Command Center | In progress (workflow) | — |
 | 4 | Case workflow, audit, export | Not started | — |
 | 5 | Scenario replay A–E, B+C, degraded mode | Not started | — |
 | 6 | Grounded explanations EN/BN via OpenRouter | Not started | — |

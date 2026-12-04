@@ -69,16 +69,17 @@ export type HoldoutResult = { batch: Batch; rows: { dma_id: string; ts: string; 
 
 /** GET a JSON endpoint; refetches when `key` changes or every `intervalMs`. Keeps the last good data while refetching. */
 export function useApi<T>(path: string | null, key: unknown = 0, intervalMs = 0) {
-  const [data, setData] = useState<T | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  // data is kept with the path it came from, so switching path never shows the previous path's data
+  const [state, setState] = useState<{ path: string; data: T } | null>(null)
+  const [error, setError] = useState<{ path: string; message: string } | null>(null)
   useEffect(() => {
     if (!path) return
     let alive = true
     const load = () =>
       fetch(path)
-        .then(async (r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status} ${await r.text()}`))))
-        .then((d: T) => alive && (setData(d), setError(null)))
-        .catch((e: Error) => alive && setError(e.message))
+        .then(async (r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status} ${(await r.text()).slice(0, 200)}`))))
+        .then((d: T) => alive && (setState({ path, data: d }), setError(null)))
+        .catch((e: Error) => alive && setError({ path, message: e.message }))
     load()
     const id = intervalMs ? setInterval(load, intervalMs) : undefined
     return () => {
@@ -86,11 +87,12 @@ export function useApi<T>(path: string | null, key: unknown = 0, intervalMs = 0)
       if (id) clearInterval(id)
     }
   }, [path, key, intervalMs])
-  return { data, error }
+  return { data: state?.path === path ? state.data : null, error: error?.path === path ? error.message : null }
 }
 
 export async function post<T>(path: string, body?: FormData): Promise<T> {
   const r = await fetch(path, { method: 'POST', body })
+  if (r.status === 413) throw new Error('The file is larger than the 2 MB limit.')
   if (!r.ok) throw new Error(`${r.status}: ${(await r.text()).slice(0, 300)}`)
   return r.json()
 }

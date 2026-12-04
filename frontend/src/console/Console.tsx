@@ -1,10 +1,14 @@
-import { Clock3, Database, DatabaseZap, Server } from 'lucide-react'
+import { BrainCircuit, Clock3, Database, DatabaseZap, Server } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, navigate, ThemeButton, useHealth, useTheme, Wordmark, type Health } from '../shared'
 import IngestPage from './IngestPage'
+import IntelligencePage from './IntelligencePage'
 
 // Only pages that exist are listed; later phases add theirs.
-const PAGES = [{ to: '/app/ingest', label: 'Data & ingest', icon: Database, page: IngestPage }]
+const PAGES = [
+  { to: '/app/ingest', label: 'Data & ingest', icon: Database, page: IngestPage },
+  { to: '/app/intelligence', label: 'Intelligence', icon: BrainCircuit, page: IntelligencePage },
+]
 
 const DB_LABEL: Record<Health['db']['status'], { text: string; tone: string }> = {
   connected: { text: 'Supabase synced', tone: 'ok' },
@@ -29,10 +33,10 @@ export default function Console({ path }: { path: string }) {
   const current = PAGES.find((p) => path.startsWith(p.to))
 
   useEffect(() => {
-    if (path === '/app' || path === '/app/') navigate(PAGES[0].to)
+    if (path === '/app' || path === '/app/') navigate(PAGES[0].to, true) // replace, so Back still leaves the console
   }, [path])
 
-  const db = health ? DB_LABEL[health.db.status] : DB_LABEL.unknown
+  const db = !health ? DB_LABEL.unknown : health.db.status === 'connected' && health.db.pending_sync ? { text: 'Supabase: rows not yet synced', tone: 'warn' } : DB_LABEL[health.db.status]
   const Page = current?.page
 
   return (
@@ -48,6 +52,7 @@ export default function Console({ path }: { path: string }) {
                   key={p.to}
                   to={p.to}
                   aria-current={active ? 'page' : undefined}
+                  aria-label={p.label}
                   className={`flex h-9 items-center gap-2 rounded-lg px-3 text-[14px] font-semibold transition-colors duration-200 ${active ? 'bg-accent/10 text-accent' : 'text-ink/60 hover:bg-ink/5 hover:text-ink'}`}
                 >
                   <p.icon className="size-4" />

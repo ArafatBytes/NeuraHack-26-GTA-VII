@@ -58,8 +58,21 @@
   --dot: rgb(11 31 51 / 0.13);
   /* provenance (validated: dataviz reference slots 1-3, all-pairs pass on #ffffff) */
   --prov-starter: #257de0;
-  --prov-generated: #f47230;
-  --prov-other: #00b894;
+  --prov-generated: #e2621b;
+  --prov-other: #00a383;
+  /* the brand gradient ends darker in light mode so white text on it clears 4.5:1 */
+  --brand-end: #0e7490;
+  /* ranking factors, in stack order risk > impact > urgency > corroboration (validated: dataviz
+     validator, adjacent-pair CVD + normal-vision floors pass on #ffffff; the amber and pink steps sit
+     under 3:1, so every segment is also named by a legend, a tooltip and the table view) */
+  --factor-risk: #257de0;
+  --factor-impact: #f2a600;
+  --factor-urgency: #ee7fac;
+  --factor-corroboration: #008a17;
+  /* confidence bands: one hue, deeper = more certain */
+  --band-high: #0b57b8;
+  --band-medium: #5b9bea;
+  --band-low: #b7d0ee;
 }
 
 [data-theme="dark"] {
@@ -70,10 +83,11 @@
   --color-ink: #eaf4fb;
   --color-accent: #4fb8ff;
   --color-accent2: #3ee0d0;
-  --color-flow: #60a5fa;
-  --color-pressure: #2dd4bf;
-  --color-ops: #fb923c;
-  --color-voice: #a78bfa;
+  /* role / signal colours, dark steps inside the dark lightness band (validated) */
+  --color-flow: #338ced;
+  --color-pressure: #00a888;
+  --color-ops: #e76624;
+  --color-voice: #9887ef;
   --color-warn: #ffb23e;
   --color-crit: #ff6257;
   --color-ok: #3ddc97;
@@ -87,6 +101,15 @@
   --prov-starter: #338ced;
   --prov-generated: #e76624;
   --prov-other: #00a888;
+  --brand-end: var(--color-accent2);
+  /* factor colours, dark steps (validated adjacent-pair on #0a1826) */
+  --factor-risk: #338ced;
+  --factor-impact: #d28e05;
+  --factor-urgency: #e24d8b;
+  --factor-corroboration: #0aac23;
+  --band-high: #4fb8ff;
+  --band-medium: #2f7fc0;
+  --band-low: #1b4468;
 }
 
 html {
@@ -125,7 +148,7 @@ h3 {
 /* ---------- brand ---------- */
 
 .text-brand {
-  background: linear-gradient(100deg, var(--color-accent) 10%, var(--color-accent2) 90%);
+  background: linear-gradient(100deg, var(--color-accent) 10%, var(--brand-end) 90%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -133,7 +156,7 @@ h3 {
 
 /* text on the brand gradient flips with the theme: the dark theme's gradient is light */
 .bg-brand {
-  background: linear-gradient(110deg, var(--color-accent), var(--color-accent2));
+  background: linear-gradient(110deg, var(--color-accent), var(--brand-end));
   color: var(--on-brand);
 }
 

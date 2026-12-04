@@ -122,3 +122,59 @@ def test_dmas_have_geometry_with_generated_flag(api):
 def test_pii_redaction():
     out = redact({"text": "call 01712345678 or +8801812345678, mail a.b@x.com, ০১৭১২৩৪৫৬৭৮"})
     assert "0171" not in out["text"] and "@" not in out["text"] and "০১৭" not in out["text"]
+
+
+# ---------- regressions from the Phase 1 adversarial review ----------
+
+METRIC_HEADER = "dma_id,ts,metered_consumption_kl,night_flow_kl_h,inflow_kl,data_quality_flags\n"
+
+
+def upload(api, name, body, entity="auto"):
+    r = api.post("/api/ingest/upload", files={"file": (name, body if isinstance(body, bytes) else body.encode())}, data={"entity": entity})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def codes(r):
+    return {c["code"] for x in r["rejections"] for c in x["reasons"]}
+
+
+def test_non_finite_numbers_are_rejected(api):
+    r = upload(api, "nan.csv", METRIC_HEADER + "DMA-UTT-011,2025-11-15T00:00:00Z,NaN,inf,405,ok\nDMA-UTT-011,2025-11-16T00:00:00Z,1e400,11,405,ok\n")
+    assert (r["accepted"], r["rejected"]) == (0, 2) and codes(r) == {"wrong_type"}
+    j = upload(api, "nan.json", '[{"dma_id":"DMA-UTT-011","ts":"2025-11-15T00:00:00Z","metered_consumption_kl":NaN,"night_flow_kl_h":Infinity,"data_quality_flags":["ok"]},'
+                                '{"dma_id":"DMA-UTT-011","ts":"2025-11-16T00:00:00Z","metered_consumption_kl":1e400,"night_flow_kl_h":11,"data_quality_flags":["ok"]}]')
+    assert (j["accepted"], j["rejected"]) == (0, 2)
+    assert j["rejections"][0]["row_number"] == 1  # JSON records count from 1
+
+
+def test_bad_and_future_years_are_rejected_and_health_survives(api):
+    r = upload(api, "years.csv", "report_id,ts,channel,text,language\nR-Y1,0999-01-01T00:00:00Z,app,t,en\nR-Y2,0001-01-01T00:00:00+01:00,app,t,en\nR-Y3,2099-01-01T00:00:00Z,app,t,en\n")
+    assert r["accepted"] == 0 and r["rejected"] == 3
+    assert codes(r) == {"bad_timestamp", "future_timestamp"}
+    assert api.get("/api/health").status_code == 200
+    assert api.get("/api/ingest/summary").json()["clock"]["now"] == "2025-12-01T16:14:00Z"
+
+
+def test_ragged_row_is_rejected_not_shifted(api):
+    r = upload(api, "ragged.csv", METRIC_HEADER + "DMA-UTT-011,2025-11-15T00:00:00Z,398,11,405,ok,physical_leak_onset,extra\n", entity="dma_metrics")
+    assert r["rejected"] == 1 and "column_count_mismatch" in codes(r)
+
+
+def test_unreadable_inputs_become_logged_rejections(api):
+    for name, body in [("deep.json", b"[" * 200000), ("wide.csv", ("," * 500 + "\n").encode()), ("bad.geojson", b'{"type":"FeatureCollection","features":[1,"x",{"properties":[]}]}')]:
+        r = upload(api, name, body)
+        assert r["accepted"] == 0 and r["rejected"] >= 1, name
+
+
+def test_geojson_is_auto_detected(api):
+    r = upload(api, "dma_boundaries.geojson", open("/data/pack/samples/dma_boundaries.geojson", "rb").read())
+    assert r["entity"] == "dma_boundaries" and r["accepted"] == 2 and r["rejected"] == 0
+    api.post("/api/admin/reset")
+
+
+def test_phone_formats_are_redacted():
+    for phone in ["01712345678", "+8801712345678", "+880 1712-345678", "01712 345678", "০১৭১২৩৪৫৬৭৮", "+৮৮০১৭১২৩৪৫৬৭৮"]:
+        assert redact(f"call {phone} now") == "call [phone] now", phone
+    assert redact({"01712345678": "x"}) == {"[phone]": "x"}
+    assert redact("2025-12-01T16:14:00Z DMA-GUL-014 23.7563") == "2025-12-01T16:14:00Z DMA-GUL-014 23.7563"

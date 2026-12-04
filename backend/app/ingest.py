@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import csv
 import io
+import itertools
 import json
+import math
 import re
 import time
 import uuid
@@ -32,6 +34,12 @@ from .logs import redact
 
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_ROWS = 20_000
+MAX_COLUMNS = 64
+YEARS = (2000, 2100)  # anything outside is a typo (e.g. 0225 for 2025), never data
+FUTURE_SLACK_S = 600  # an event cannot be later than the real time, give or take clock skew
+INT32 = (-(2**31), 2**31 - 1)
+# event times; crew shift times are schedules and may lie in the future
+EVENT_FIELDS = {"ts", "ts_start", "ts_end", "opened_at", "closed_at"}
 
 
 @dataclass(frozen=True)
@@ -62,7 +70,8 @@ LINEAGE = ("source", "batch_id")
 METRIC_EXTRAS = ("obs_kind", "is_generated", "values_observed_at", "flags_applied_at")
 TRUTH_FIELDS = ("ground_truth_tag", "notes_for_team_validation")
 
-_TS = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$")
+# RFC 3339 date-time: seconds required, T/Z in either case, an explicit offset
+_TS = re.compile(r"^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$")
 _FORMATS = FormatChecker(formats=())
 
 
@@ -72,16 +81,24 @@ def _is_datetime(value: object) -> bool:
         return True  # the type check reports non-strings
     if not _TS.match(value):
         return False
-    datetime.fromisoformat(value.replace("Z", "+00:00"))  # rejects 2025-13-45 and the like
-    return True
+    try:
+        dt = _parse(value)  # rejects 2025-13-45 and the like
+    except (ValueError, OverflowError):
+        return False
+    return YEARS[0] <= dt.year <= YEARS[1]
+
+
+def _parse(value: str) -> datetime:
+    dt = datetime.fromisoformat(value.upper().replace("Z", "+00:00").replace(" ", "T"))
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
 def to_utc(value: str) -> str:
     """Any RFC 3339 time → 'YYYY-MM-DDTHH:MM:SSZ' in UTC. Also accepts Postgres' '+00:00' form."""
-    dt = datetime.fromisoformat(value.replace("Z", "+00:00").replace(" ", "T"))
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    u = _parse(value)
+    return f"{u.year:04d}-{u:%m-%dT%H:%M:%S}Z"  # strftime('%Y') does not zero-pad years < 1000 on Linux
 
 
 class Schemas:
@@ -116,33 +133,46 @@ class ParseError(ValueError):
     pass
 
 
-def parse_file(data: bytes, filename: str) -> tuple[list[dict], list[str]]:
-    """Rows and header of a CSV or JSON upload. Raises ParseError on anything unreadable."""
+def _json_number(text: str):
+    """Finite JSON numbers only; NaN, Infinity and 1e400 stay text so validation rejects the row."""
+    n = float(text)
+    return n if math.isfinite(n) else text
+
+
+def parse_file(data: bytes, filename: str) -> tuple[list[dict], list[str], int]:
+    """Rows, header and the row number of the first record (CSV 2, JSON 1). Raises ParseError on anything unreadable."""
     if len(data) > MAX_FILE_BYTES:
         raise ParseError(f"file is {len(data) // 1024} KB; the limit is {MAX_FILE_BYTES // 1024} KB")
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise ParseError("file is not UTF-8 text") from None
-    if filename.lower().endswith(".json") or text.lstrip()[:1] in ("[", "{"):
-        try:
-            doc = json.loads(text)
-        except json.JSONDecodeError as e:
-            raise ParseError(f"invalid JSON: {e.msg} (line {e.lineno})") from None
-        rows = doc if isinstance(doc, list) else [doc]
-        if not all(isinstance(r, dict) for r in rows):
-            raise ParseError("JSON must be an object or a list of objects")
-        header = sorted({k for r in rows for k in r})
-    else:
-        reader = csv.DictReader(io.StringIO(text))
-        header = [h.strip() for h in (reader.fieldnames or [])]
-        if not header:
-            raise ParseError("CSV has no header row")
-        reader.fieldnames = header
-        rows = list(reader)
+    try:
+        if filename.lower().endswith(".json") or text.lstrip()[:1] in ("[", "{"):
+            try:
+                doc = json.loads(text, parse_float=_json_number, parse_constant=str)
+            except json.JSONDecodeError as e:
+                raise ParseError(f"invalid JSON: {e.msg} (line {e.lineno})") from None
+            rows = doc if isinstance(doc, list) else [doc]
+            if not all(isinstance(r, dict) for r in rows):
+                raise ParseError("JSON must be an object or a list of objects")
+            header, first = sorted({k for r in rows for k in r}), 1
+        else:
+            reader = csv.DictReader(io.StringIO(text, newline=""))
+            header = [h.strip() for h in (reader.fieldnames or [])]
+            if not header:
+                raise ParseError("CSV has no header row")
+            if len(header) > MAX_COLUMNS:  # a wide junk header would make every row's preview huge
+                raise ParseError(f"{len(header)} columns; the limit is {MAX_COLUMNS}")
+            reader.fieldnames = header
+            rows, first = list(itertools.islice(reader, MAX_ROWS + 1)), 2
+    except (csv.Error, RecursionError) as e:
+        raise ParseError(f"unreadable file: {type(e).__name__}: {str(e)[:120]}") from None
     if len(rows) > MAX_ROWS:
-        raise ParseError(f"{len(rows)} rows; the limit is {MAX_ROWS}")
-    return rows, header
+        raise ParseError(f"more than {MAX_ROWS} rows")
+    if len(header) > MAX_COLUMNS:
+        raise ParseError(f"{len(header)} fields; the limit is {MAX_COLUMNS}")
+    return rows, header, first
 
 
 # ---------- one batch ----------
@@ -241,10 +271,28 @@ def _coerce(raw: dict, props: dict, quirks: Counter) -> tuple[dict, list[str]]:
                 except ValueError:
                     row[k] = v  # left as text so the type check names it
                     continue
+                if not math.isfinite(n):  # NaN / inf / 1e400 are not measurements
+                    row[k] = v
+                    continue
                 row[k] = int(n) if "number" not in types and n.is_integer() else n
                 continue
+        elif isinstance(v, float) and "integer" in types and "number" not in types and v.is_integer():
+            v = int(v)  # JSON 2.0 for an integer field
         row[k] = v
     return row, ignored
+
+
+def _storable(candidate: dict, props: dict) -> list[dict]:
+    """Values the schema accepts but Postgres cannot store: they would block every later sync."""
+    reasons = []
+    for k, v in candidate.items():
+        types = props.get(k, {}).get("type", [])
+        types = [types] if isinstance(types, str) else types
+        if isinstance(v, int) and not isinstance(v, bool) and "integer" in types and not INT32[0] <= v <= INT32[1]:
+            reasons.append({"code": "out_of_range", "field": k, "message": f"{k} = {v} is too large to store"})
+        if isinstance(v, str) and "\x00" in v:
+            reasons.append({"code": "bad_format", "field": k, "message": f"{k} contains a NUL character"})
+    return reasons
 
 
 def run_batch(
@@ -255,9 +303,11 @@ def run_batch(
     source: str,
     schemas: Schemas,
     known_dmas: set[str],
+    first_row: int = 2,
 ) -> Batch:
     t0 = time.perf_counter()
     b = Batch(entity=entity, filename=filename, source=source)
+    wall = datetime.now(timezone.utc)
     ent = ENTITIES[entity]
     props = schemas.props[entity]
     validator = schemas.validators[entity]
@@ -265,11 +315,18 @@ def run_batch(
     seen: dict[tuple, int] = {}
     ignored_cols: set[str] = set()
 
-    for n, raw in enumerate(rows, start=2):  # row 1 is the CSV header
+    for n, raw in enumerate(rows, start=first_row):
         row, ignored = _coerce(raw, props, b.quirks)
-        ignored_cols.update(ignored)
+        ignored_cols.update(i for i in ignored if i != "(extra values)")
         candidate = {k: v for k, v in row.items() if k in props}
         reasons = [_reason(e) for e in sorted(validator.iter_errors(candidate), key=lambda e: list(e.absolute_path))]
+        if None in raw:  # more values than header columns: the values after the gap have shifted
+            reasons.append({"code": "column_count_mismatch", "field": None, "message": "row has more values than the header (an unquoted comma?)"})
+        reasons += _storable(candidate, props)
+        for f in dt_fields:
+            v = candidate.get(f)
+            if f in EVENT_FIELDS and isinstance(v, str) and _is_datetime(v) and (_parse(v) - wall).total_seconds() > FUTURE_SLACK_S:
+                reasons.append({"code": "future_timestamp", "field": f, "message": f"{f} {v} is later than the real time; an event cannot have happened yet"})
 
         dma_field = ent.dma_field
         if dma_field and isinstance(candidate.get(dma_field), str) and candidate[dma_field] not in known_dmas:
@@ -279,9 +336,11 @@ def run_batch(
             b.rejections.append({"row_number": n, "reasons": reasons, "row_preview": _preview(raw)})
             continue
 
+        exact_midnight = isinstance(candidate.get("ts"), str) and _parse(candidate["ts"]).time() == datetime.min.time()
         for f in dt_fields:
             if candidate.get(f):
                 candidate[f] = to_utc(candidate[f])
+        candidate["_midnight"] = exact_midnight
         for f in props:  # every schema field present, so rows look the same after a database round trip
             if f not in TRUTH_FIELDS:
                 candidate.setdefault(f, None)
@@ -294,6 +353,8 @@ def run_batch(
         seen[key] = n
         b.accepted.append(candidate)
 
+    # one ground-truth entry per metric key, the later row's, matching "the later row wins"
+    b.truth = list({(t["dma_id"], t["ts"], t["obs_kind"]): t for t in b.truth}.values())
     if ignored_cols:
         b.warnings.append({"row_number": None, "code": "ignored_columns", "message": f"columns not in the {entity} schema were ignored: {', '.join(sorted(ignored_cols))}"})
     b.duration_ms = (time.perf_counter() - t0) * 1000
@@ -305,11 +366,13 @@ def _finish(entity: str, rec: dict, row: dict, b: Batch, n: int, known_dmas: set
     rec["source"] = b.source
     rec["batch_id"] = b.batch_id
 
+    midnight = rec.pop("_midnight", False)
     if entity == "dma_metrics":
-        rec["obs_kind"] = "daily" if rec["ts"].endswith("T00:00:00Z") else "intraday_check"
+        rec["obs_kind"] = "daily" if midnight else "intraday_check"
         if rec["obs_kind"] == "intraday_check":
             b.quirks["intraday point-in-time check kept apart from daily rows"] += 1
-        rec["is_generated"] = b.source.startswith("generated")
+        # a file can add the "generated" label (re-uploading the generated history) but never remove it
+        rec["is_generated"] = b.source.startswith("generated") or str(row.get("is_generated", "")).strip().lower() == "true"
         rec["values_observed_at"] = rec["ts"]
         rec["flags_applied_at"] = None
         tag = row.get("ground_truth_tag")
@@ -365,8 +428,8 @@ def run_boundaries(data: bytes, *, filename: str, source: str, known_dmas: set[s
     t0 = time.perf_counter()
     b = Batch(entity=BOUNDARIES.name, filename=filename, source=source)
     try:
-        doc = json.loads(data.decode("utf-8-sig"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        doc = json.loads(data.decode("utf-8-sig"), parse_constant=str)
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as e:
         b.error = f"invalid GeoJSON: {e}"
         return b
     features = doc.get("features") if isinstance(doc, dict) and doc.get("type") == "FeatureCollection" else None
@@ -375,14 +438,16 @@ def run_boundaries(data: bytes, *, filename: str, source: str, known_dmas: set[s
         return b
     for n, f in enumerate(features, start=1):
         reasons = []
-        props = (f or {}).get("properties") or {}
-        geom = (f or {}).get("geometry") or {}
-        dma = props.get("dma_id")
+        f = f if isinstance(f, dict) else {}
+        props = f.get("properties") if isinstance(f.get("properties"), dict) else {}
+        geom = f.get("geometry") if isinstance(f.get("geometry"), dict) else {}
+        dma = props.get("dma_id") if isinstance(props.get("dma_id"), str) else None
         if dma not in known_dmas:
             reasons.append({"code": "unknown_dma", "field": "dma_id", "message": f"{dma!r} is not in dma_master"})
-        ring = (geom.get("coordinates") or [None])[0] if geom.get("type") == "Polygon" else None
+        coords = geom.get("coordinates")
+        ring = coords[0] if geom.get("type") == "Polygon" and isinstance(coords, list) and coords else None
         if not (isinstance(ring, list) and len(ring) >= 4 and ring[0] == ring[-1]
-                and all(isinstance(p, list) and len(p) >= 2 and all(isinstance(c, (int, float)) for c in p[:2]) for p in ring)):
+                and all(isinstance(p, list) and len(p) >= 2 and all(isinstance(c, (int, float)) and not isinstance(c, bool) and math.isfinite(c) for c in p[:2]) for p in ring)):
             reasons.append({"code": "bad_geometry", "field": "geometry", "message": "expected a closed Polygon ring of [lon, lat] pairs"})
         if reasons:
             b.rejections.append({"row_number": n, "reasons": reasons, "row_preview": _preview({"dma_id": dma, "geometry": geom.get("type")})})
