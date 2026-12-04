@@ -1,0 +1,29 @@
+# Probaho - Water Loss & Leak Prioritization Command Platform
+# Start everything:  docker compose up --build
+# Then open:         http://localhost:8080        (health: http://localhost:8080/api/health)
+services:
+  api:
+    build: ./backend
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATA_PACK_DIR: /data/pack
+    volumes:
+      - ./Data_Pack/Data_Pack:/data/pack:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/health', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
