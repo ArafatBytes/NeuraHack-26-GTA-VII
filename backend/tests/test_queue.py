@@ -117,7 +117,8 @@ def test_disabling_reports_fires_f8_and_caps_confidence(api):
     assert q["ranker"] == "fusion" and q["degraded"]["roles_down"] == ["reports"]
     for i in q["items"]:
         assert "F8" in [r["id"] for r in i["rules_fired"]]
-        assert i["confidence"] <= CAP_ROLE_DOWN + 1e-9
+        assert i["confidence"] <= CAP_ROLE_DOWN + 1e-9 and i["review_required"]
+    assert not q["crew_plan"]["assignments"]  # review-required rows get no crew suggestion
     api.post("/api/admin/roles/reports/enable")
     q = queue(api)
     assert not q["degraded"]["roles_down"]

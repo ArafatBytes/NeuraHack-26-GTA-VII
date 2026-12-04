@@ -212,37 +212,45 @@ class Store:
             except DbError as e:
                 self.db.check()
                 return {"synced": False, "db_status": self.db.status, "errors": [str(e)[:200]]}
-            errors = []
-
-            def push(fn, *args):
-                try:
-                    fn(*args)
-                except (DbError, ValueError, TypeError) as e:  # one bad table must not block the others
-                    errors.append(f"{args[0]}: {str(e)[:200]}")
-
-            for t in WRITE_ORDER:
-                push(self.db.upsert, t, list(self.tables[t].values()), KEYS[t])
-            push(self.db.upsert, "validation_truth", list(self.truth.values()), ("dma_id", "ts", "obs_kind"))
+            # Copy under the lock, push outside it: a slow or hanging database must not stall /api/health and the other readers.
+            batches = list(self.batches)
+            jobs = [(self.db.upsert, t, list(self.tables[t].values()), KEYS[t]) for t in WRITE_ORDER]
+            jobs.append((self.db.upsert, "validation_truth", list(self.truth.values()), ("dma_id", "ts", "obs_kind")))
             # oldest first, so the database's arrival sequence matches the order they were read
-            push(self.db.upsert, "ingest_batches", [{**b, "db_sync": "synced"} for b in reversed(self.batches)], ("batch_id",))
-            known = {b["batch_id"] for b in self.batches}  # rejections of evicted batches would break the foreign key
+            jobs.append((self.db.upsert, "ingest_batches", [{**b, "db_sync": "synced"} for b in reversed(batches)], ("batch_id",)))
+            known = {b["batch_id"] for b in batches}  # rejections of evicted batches would break the foreign key
             todo = [r for r in reversed(self.rejections) if r["batch_id"] in known and not r.get("_synced")]
+        errors = []
+
+        def push(fn, *args):
+            try:
+                fn(*args)
+            except (DbError, ValueError, TypeError) as e:  # one bad table must not block the others
+                errors.append(f"{args[0]}: {str(e)[:200]}")
+
+        # In order with the per-batch write-through. Never take self.lock in here: seed_baseline holds it while waiting for write_lock.
+        with self.write_lock:
+            for fn, *args in jobs:
+                push(fn, *args)
+            todo = [r for r in todo if not r.get("_synced")]  # a concurrent sync_all may have sent them already
             n_err = len(errors)
-            push(self.db.insert, "ingest_rejections", [public(r) for r in todo])
+            push(self.db.insert_ignore, "ingest_rejections", [public(r) for r in todo], ("batch_id", "row_number"))
             if len(errors) == n_err:
                 for r in todo:
                     r["_synced"] = True
             if errors:
                 self.pending_sync = True
-                log_event("db.sync_all", level="error", errors=errors)
-                self.db.check()
-                return {"synced": False, "db_status": self.db.status, "errors": errors}
-            for b in self.batches:
-                b["db_sync"] = "synced"
-            self.pending_sync = False
-            self.seeded_offline = False
-            log_event("db.sync_all", rows=sum(len(t) for t in self.tables.values()))
-            return {"synced": True, "db_status": self.db.status}
+            else:
+                for b in batches:
+                    b["db_sync"] = "synced"
+                self.pending_sync = False
+                self.seeded_offline = False
+        if errors:
+            log_event("db.sync_all", level="error", errors=errors)
+            self.db.check()
+            return {"synced": False, "db_status": self.db.status, "errors": errors}
+        log_event("db.sync_all", rows=sum(len(j[2]) for j in jobs[: len(WRITE_ORDER)]))
+        return {"synced": True, "db_status": self.db.status}
 
     # ---------- ingest ----------
 
@@ -311,7 +319,7 @@ class Store:
     def _write_through(self, b: Batch, rejections: list[dict], total_rejected: int) -> str:
         if self._defer_writes:
             return "deferred"
-        if not self.db.usable:
+        if not self.db.usable or self.pending_reset:  # an owed probaho_reset would wipe this write; sync_all pushes it after
             self.pending_sync = self.pending_sync or bool(b.accepted or rejections)
             return "memory_only"
         try:
@@ -319,7 +327,8 @@ class Store:
                 self.db.upsert(b.entity, b.accepted, KEYS[b.entity])
             self.db.upsert("validation_truth", b.truth, ("dma_id", "ts", "obs_kind"))
             self.db.upsert("ingest_batches", [{**b.summary(), "rejected": total_rejected, "db_sync": "synced"}], ("batch_id",))
-            self.db.insert("ingest_rejections", [public(r) for r in rejections])
+            # idempotent: a retried POST whose first response was lost must not hit the (batch_id, row_number) unique index
+            self.db.insert_ignore("ingest_rejections", [public(r) for r in rejections], ("batch_id", "row_number"))
             return "synced"
         except (DbError, ValueError, TypeError) as e:
             log_event("db.write_failed", level="error", batch_id=b.batch_id, error=str(e)[:300])
@@ -417,7 +426,8 @@ class Store:
 
     def db_state(self) -> dict:
         return {"status": self.db.status, "detail": self.db.detail, "checked_at": self.db.checked_at,
-                "pending_sync": self.pending_sync or self.pending_reset or self.seeded_offline}
+                "pending_sync": self.pending_sync or self.pending_reset or self.seeded_offline
+                                or bool(getattr(getattr(self, "case_book", None), "pending", None))}
 
     def dmas(self) -> list[dict]:
         with self.lock:

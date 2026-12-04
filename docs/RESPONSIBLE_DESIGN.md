@@ -23,7 +23,7 @@ Confidence is computed, then capped. A cap cannot be argued away by other signal
 |---|---|---|
 | Sensor feed `stale`, or metric rows flagged `stale` / `estimated` | F6 STALE_FEED | confidence at most **0.60**; the hydraulic term is frozen at the last live reading, with the original observation time shown |
 | Sensor feed `offline` | F7 OFFLINE_FEED | confidence at most **0.45**; `review_required` |
-| An intelligence role is `down` | F8 ROLE_DOWN | remaining roles are fused, the gap is listed, confidence at most **0.60** |
+| An intelligence role is `down` | F8 ROLE_DOWN | remaining roles are fused, the gap is listed, confidence at most **0.60**, and every row needs review, since the missing role may have disagreed |
 | Fewer than 14 clean baseline days | F9 SHORT_BASELINE | confidence reduced |
 | Reports fit more than one DMA | F12 GEO_AMBIGUOUS | held for human triage, **not counted** as evidence |
 | "Nothing unusual" lead | fusion | capped lower than any positive finding: a clean bill of health is only as strong as the loudest role that disagrees |

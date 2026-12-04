@@ -124,6 +124,9 @@ class CaseBook:
         self.cases: dict[str, dict] = {}
         self.audit: dict[str, list[dict]] = {}
         self.pending: set[str] = set()  # case ids whose latest state is not in the database yet
+        # Case ids are numbered from memory, so memory must hold the stored cases first; until a load succeeds,
+        # a new CASE-0001 could overwrite a stored one and mix the two audit trails.
+        self.loaded = not store.db.enabled
 
     # ---------- persistence ----------
 
@@ -144,6 +147,7 @@ class CaseBook:
             self.audit = {}
             for a in audit:
                 self.audit.setdefault(a["case_id"], []).append(fix(a))
+            self.loaded = True
         log_event("cases.loaded", cases=len(cases), audit=len(audit))
 
     def _persist(self, case_ids: set[str]) -> str:
@@ -154,7 +158,7 @@ class CaseBook:
         with self.lock:
             self.pending |= case_ids
         with self.write_lock:
-            if not db.usable:
+            if not db.usable or self.store.pending_reset:  # an owed probaho_reset would wipe this write; flush runs after it
                 return "pending"
             with self.lock:
                 ids = set(self.pending)
@@ -218,6 +222,10 @@ class CaseBook:
             raise CaseError(403, "Only a coordinator can open a case.")
         if dma_id not in self.store.dma_ids():
             raise CaseError(404, f"{dma_id} is not in dma_master")
+        if not self.loaded:
+            self.load()
+        if not self.loaded:
+            raise CaseError(503, "Stored cases could not be read from the database yet, so a new case number could overwrite an existing case. Try again when the database is back.")
         with self.lock:
             if (c := self.active_for(dma_id)):
                 raise CaseError(409, f"{dma_id} already has an active case, {c['case_id']} ({c['status'].replace('_', ' ')}). Work that one or close it first.")
@@ -344,11 +352,14 @@ def reset(store: Any) -> None:
         b.cases.clear()
         b.audit.clear()
         b.pending.clear()
+        b.loaded = True  # the reset empties the database tables too (now, or as soon as it is reachable)
 
 
 def flush(store: Any) -> str:
     """Push cases left pending by a database outage (call after the database comes back)."""
     b = book(store)
+    if not b.loaded:
+        b.load()
     return b._persist(set()) if b.pending else "synced"
 
 

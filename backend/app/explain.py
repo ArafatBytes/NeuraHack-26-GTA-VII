@@ -69,7 +69,7 @@ def llm_enabled() -> bool:
 
 def status() -> dict:
     with _lock:
-        return {"llm_enabled": llm_enabled(), "keys_available": len(keys()), "models": models(), "cache_size": len(_cache), "last_error": _state["last_error"]}
+        return {"llm_enabled": llm_enabled() and bool(keys()), "keys_available": len(keys()), "models": models(), "cache_size": len(_cache), "last_error": _state["last_error"]}
 
 
 # ---------- evidence payload ----------
