@@ -5,6 +5,7 @@
   docker compose exec api python -m app.cli summary
   docker compose exec api python -m app.cli rejections [--limit 20]
   docker compose exec api python -m app.cli reset
+  docker compose exec api python -m app.cli scenario [A-E ...]     # replay; no ids lists them
 
 Inside the container the Data_Pack is at /data/pack, e.g. /data/pack/samples/invalid_ingest.csv.
 Set PROBAHO_API to reach another instance (default http://localhost:8000).
@@ -46,6 +47,8 @@ def main(argv: list[str] | None = None) -> int:
     pr = sub.add_parser("rejections", help="latest rejected rows")
     pr.add_argument("--limit", type=int, default=20)
     sub.add_parser("reset", help="clear everything and reload the Data_Pack baseline")
+    pc = sub.add_parser("scenario", help="replay scenarios A-E in the order given (B C = both on one baseline)")
+    pc.add_argument("ids", nargs="*")
     a = p.parse_args(argv)
 
     with httpx.Client(base_url=API, timeout=120) as c:
@@ -74,6 +77,23 @@ def main(argv: list[str] | None = None) -> int:
                 for r in c.get("/api/ingest/rejections", params={"limit": a.limit}).json():
                     print(f"{r['received_at']}  {r['filename']} row {r['row_number']}: " + "; ".join(x["message"] for x in r["reasons"]))
                 return 0
+            if a.cmd == "scenario":
+                if not a.ids:
+                    for sc in c.get("/api/scenarios").json()["scenarios"]:
+                        print(f"{sc['id']}  {sc['title']:<22} {'applied' if sc['applied'] else '-':<8} {', '.join(sc['files'])}")
+                    return 0
+                r = c.post("/api/scenarios/replay", json={"ids": a.ids})
+                if r.status_code == 422:
+                    print(r.json()["detail"], file=sys.stderr)
+                    return 2
+                r.raise_for_status()
+                for res in r.json()["results"]:
+                    print(f"scenario {res['id']} {res['title']}: {'applied' if res['ok'] else 'NOT applied'}  accepted {res['accepted']}  rejected {res['rejected']}")
+                    for b in res["batches"]:
+                        _show_batch(b)
+                    for n in res["notes"]:
+                        print(f"  {n}")
+                return 0 if all(x["ok"] for x in r.json()["results"]) else 1
             if a.cmd == "reset":
                 r = c.post("/api/admin/reset")
                 r.raise_for_status()

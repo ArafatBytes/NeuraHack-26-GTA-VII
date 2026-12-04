@@ -650,7 +650,6 @@ export default function IngestPage({ health }: { health: Health | null }) {
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div className="max-w-2xl">
           <p className="label flex items-center gap-3">
-            <span className="bg-brand rounded-full px-2.5 py-1 text-[11px] tracking-[0.1em]">PHASE 1</span>
             Data &amp; ingest
           </p>
           <h1 className="mt-4 text-[clamp(1.9rem,3.4vw,2.8rem)] leading-[1.05] font-bold tracking-[-0.035em]">Every row, checked against the organizers’ schemas.</h1>

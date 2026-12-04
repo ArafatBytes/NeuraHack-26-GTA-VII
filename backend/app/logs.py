@@ -6,6 +6,8 @@ import json
 import logging
 import re
 import sys
+import threading
+from collections import deque
 from datetime import datetime, timezone
 
 _logger = logging.getLogger("probaho")
@@ -39,6 +41,36 @@ def redact(value: object) -> object:
     return value
 
 
+# Recent events for the Health page and the metrics: already redacted, newest last.
+RECENT: deque[dict] = deque(maxlen=1000)
+_subscribers: list = []
+_recent_lock = threading.Lock()
+
+
+def subscribe(fn) -> None:
+    """Call fn(record) for every event (record is the redacted dict). A failing subscriber never breaks logging."""
+    if fn not in _subscribers:
+        _subscribers.append(fn)
+
+
+def recent(limit: int = 100, event_type: str | None = None) -> list[dict]:
+    """Newest first; event_type matches the event name or its prefix before the first dot ("ingest" or "ingest.batch")."""
+    with _recent_lock:
+        items = list(RECENT)
+    if event_type:
+        items = [r for r in items if r["event"] == event_type or r["event"].split(".")[0] == event_type]
+    return items[::-1][:limit]
+
+
 def log_event(event: str, level: str = "info", **fields: object) -> None:
-    record = {"ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), "level": level, "event": event, **fields}
-    _logger.log(getattr(logging, level.upper(), logging.INFO), json.dumps(redact(record), ensure_ascii=False, default=str))
+    record = redact({"ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), "level": level, "event": event, **fields})
+    line = json.dumps(record, ensure_ascii=False, default=str)
+    _logger.log(getattr(logging, level.upper(), logging.INFO), line)
+    record = json.loads(line)  # JSON-safe copy (default=str applied)
+    with _recent_lock:
+        RECENT.append(record)
+    for fn in _subscribers:
+        try:
+            fn(record)
+        except Exception:  # noqa: BLE001 — metrics must never break the request that logged
+            pass

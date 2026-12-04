@@ -14,14 +14,18 @@ from starlette.concurrency import run_in_threadpool
 
 from .db import DbError, Supabase
 from .ingest import BOUNDARIES, ENTITIES, MAX_FILE_BYTES
+from . import cases as cases_mod
+from . import crews as crews_mod
+from . import fusion as fusion_mod
 from . import overview as overview_mod
 from . import roles as roles_mod
+from . import observability, routes_cases, routes_explain, routes_scenarios
 from . import validation as validation_mod
 from .logs import log_event
 from .store import Store, public
 
-VERSION = "0.3.0"
-PHASE = 2
+VERSION = "0.5.0"
+PHASE = 8
 DATA_PACK_DIR = Path(os.environ.get("DATA_PACK_DIR", "/data/pack"))
 DB_CHECK_SECONDS = 30
 STARTED = time.monotonic()
@@ -37,6 +41,8 @@ def _watch_db(stop: threading.Event) -> None:
             # retry on every tick while anything is unsynced: a failed write keeps the status "connected"
             if store.db.usable and (store.pending_sync or store.pending_reset or store.seeded_offline):
                 store.sync_all()
+            if store.db.usable:
+                cases_mod.flush(store)  # cases written while the database was away
         except Exception as e:  # noqa: BLE001 — the watcher must outlive any single failure
             log_event("db.watch_failed", level="error", error=f"{type(e).__name__}: {str(e)[:300]}")
 
@@ -47,6 +53,12 @@ async def lifespan(_: FastAPI):
     t0 = time.perf_counter()
     store = Store(DATA_PACK_DIR, Supabase(os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_SERVICE_ROLE_KEY")))
     store.boot()
+    cases_mod.on_startup(store)
+    observability.on_startup(store)
+    try:  # the first request must not pay for the roles, fusion and the crew plan
+        await run_in_threadpool(queue)
+    except Exception as e:  # noqa: BLE001 — a failed warm-up only means the first request computes it
+        log_event("queue.warmup_failed", level="error", error=f"{type(e).__name__}: {str(e)[:300]}")
     log_event("api.started", version=VERSION, phase=PHASE, loaded_from=store.loaded_from, db=store.db.status, ms=round((time.perf_counter() - t0) * 1000))
     stop = threading.Event()
     if store.db.enabled:
@@ -56,6 +68,10 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Probaho API", version=VERSION, docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)
+observability.install(app)  # request metrics, /metrics, /api/events, /api/metrics/summary, /api/loadtest/latest, /api/admin/chaos*
+app.include_router(routes_cases.router)
+app.include_router(routes_scenarios.router)
+app.include_router(routes_explain.router)
 
 
 def _pack_summary() -> dict:
@@ -71,22 +87,126 @@ def _pack_summary() -> dict:
 
 # ---------- intelligence ----------
 
-_roles_cache: tuple[int, frozenset, dict] | None = None
-disabled_roles: set[str] = set()  # chaos control: roles switched off by the operator
+# (store, state version, disabled roles, payload, ctx). The store object is part of the key because a new Store
+# (a restart, or a test swapping main.store) counts its version from 0 again and would hit the old store's entry.
+_roles_cache: tuple[Store, int, frozenset, dict, roles_mod.Ctx] | None = None
+# Chaos control: roles switched off by the operator. Replaced, never mutated in place, so readers outside the
+# lock (the metrics in observability.py) never iterate a set that is changing under them.
+disabled_roles: set[str] = set()
 _roles_lock = threading.Lock()
+
+
+def _intelligence() -> tuple[dict, roles_mod.Ctx]:
+    """(role outputs, the context they were computed from), recomputed only when the data or the disabled set changes."""
+    global _roles_cache
+    with _roles_lock:
+        key = (store, store.version, frozenset(disabled_roles))
+        if _roles_cache is None or _roles_cache[:3] != key:
+            t0 = time.perf_counter()
+            ctx = roles_mod.build_ctx(store)
+            result = roles_mod.run_all(ctx, key[2])
+            payload = {"clock": store.clock(), "state_version": key[1], "computed_ms": round((time.perf_counter() - t0) * 1000, 1), "roles": result}
+            _roles_cache = (*key, payload, ctx)
+        return _roles_cache[3], _roles_cache[4]
 
 
 def intelligence() -> dict:
     """All role outputs for the current data, computed once per state version."""
-    global _roles_cache
+    return _intelligence()[0]
+
+
+# ---------- the queue ----------
+
+# (the intelligence payload it was built from, the queue). Keyed on that payload's identity, not on a second read of
+# the version and disabled set: a chaos toggle between two reads could otherwise file one state's queue under another's key.
+_queue_cache: tuple[dict, dict] | None = None
+_queue_lock = threading.Lock()
+
+
+def _log_queue(q: dict, ms: float) -> None:
+    """One summary event per recompute and one decision event per DMA: the audit trail of why the order is what it is."""
+    items = q["items"]
+    log_event("fusion.queue", policy_version=q["policy_version"], ranker=q["ranker"], ms=ms, dmas=len(items),
+              top3=[{"dma_id": i["dma_id"], "priority": i["priority"]} for i in items[:3]],
+              review_count=sum(i["review_required"] for i in items), roles_down=q["degraded"]["roles_down"])
+    for i in items:
+        log_event("fusion.decision", dma_id=i["dma_id"], rank=i["rank"], priority=i["priority"], confidence=i["confidence"], pattern=i["pattern"],
+                  review_required=i["review_required"], rules=[r["id"] for r in i["rules_fired"]], policy_version=q["policy_version"], ranker=q["ranker"])
+
+
+def queue() -> dict:
+    """The ranked queue with the crew plan, rebuilt only when the role outputs are (per store, state version and disabled roles)."""
+    global _queue_cache
+    with _queue_lock:
+        t0 = time.perf_counter()
+        intel, ctx = _intelligence()  # a dict lookup unless the data or the disabled set changed
+        if _queue_cache is None or _queue_cache[0] is not intel:
+            q = fusion_mod.build_queue(ctx, intel["roles"])
+            q["clock"]["basis"] = intel["clock"]["basis"] or q["clock"]["basis"]  # the real event that set the replay clock
+            if (gis := store.global_ingest_status) != "ok":  # Scenario C's feed-status file says the whole ingest is degraded
+                q["degraded"]["active"] = True
+                q["degraded"]["notes"].insert(0, f"Ingest status reported by the pressure feed-status file: {gis}. Readings may lag; check the stale feeds below.")
+            try:
+                q["crew_plan"] = crews_mod.plan(q["items"], ctx.crews, ctx.clock)
+            except Exception as e:  # noqa: BLE001 — a crew-planner bug must not take the ranked queue down with it
+                log_event("crews.failed", level="error", error=f"{type(e).__name__}: {str(e)[:300]}")
+                q["crew_plan"] = {"method": crews_mod.METHOD, "assignments": [], "unassigned": [], "crews": [], "excluded": [],
+                                  "note": f"Crew suggestions are unavailable ({type(e).__name__}). A coordinator assigns crews by hand."}
+            by_dma = {a["dma_id"]: a for a in q["crew_plan"]["assignments"]}
+            for i in q["items"]:
+                a = by_dma.get(i["dma_id"])
+                i["crew_suggestion"] = {k: a[k] for k in ("crew_id", "crew_name", "job_no", "reason")} if a else None
+            q["computed_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+            _queue_cache = (intel, q)
+            _log_queue(q, q["computed_ms"])
+        return _queue_cache[1]
+
+
+@app.get("/api/queue")
+def get_queue() -> dict:
+    return queue()
+
+
+@app.get("/api/queue/{dma_id}")
+def get_queue_item(dma_id: str) -> dict:
+    q = queue()
+    item = next((i for i in q["items"] if i["dma_id"] == dma_id), None)
+    if item is None:
+        raise HTTPException(404, f"{dma_id} is not in dma_master")
+    return {k: q[k] for k in ("clock", "policy_version", "ranker", "degraded")} | {"item": item}
+
+
+# ---------- chaos controls (resilience demo) ----------
+
+
+def _role_states() -> list[dict]:
+    return [{**r, "disabled": r["role"] in disabled_roles} for r in roles_health()]
+
+
+@app.get("/api/admin/roles")
+def admin_roles() -> list[dict]:
+    return _role_states()
+
+
+def _set_role(name: str, disable: bool) -> list[dict]:
+    global disabled_roles
+    if name not in roles_mod.ROLE_MODULES:
+        raise HTTPException(404, f"unknown role {name!r}; try one of: {', '.join(roles_mod.ROLE_MODULES)}")
     with _roles_lock:
-        key = (store.version, frozenset(disabled_roles))
-        if _roles_cache is None or _roles_cache[:2] != key:
-            t0 = time.perf_counter()
-            ctx = roles_mod.build_ctx(store)
-            result = roles_mod.run_all(ctx, key[1])
-            _roles_cache = (*key, {"clock": store.clock(), "state_version": key[0], "computed_ms": round((time.perf_counter() - t0) * 1000, 1), "roles": result})
-        return _roles_cache[2]
+        disabled_roles = disabled_roles | {name} if disable else disabled_roles - {name}
+        now_disabled = sorted(disabled_roles)
+    log_event("chaos.role", role=name, action="disable" if disable else "enable", disabled=now_disabled)
+    return _role_states()
+
+
+@app.post("/api/admin/roles/{name}/disable")
+def admin_role_disable(name: str) -> list[dict]:
+    return _set_role(name, True)
+
+
+@app.post("/api/admin/roles/{name}/enable")
+def admin_role_enable(name: str) -> list[dict]:
+    return _set_role(name, False)
 
 
 def roles_health() -> list[dict]:
@@ -120,8 +240,13 @@ def get_validation() -> dict:
 @app.get("/api/health")
 def health() -> dict:
     s = store.summary()
+    try:  # the container health check must not fail because the ranking does
+        ranker = queue()["ranker"]
+    except Exception as e:  # noqa: BLE001
+        log_event("health.queue_failed", level="error", error=f"{type(e).__name__}: {str(e)[:300]}")
+        ranker = "unavailable"
     return {
-        "status": "ok" if store.db.status in ("connected", "disabled") else "degraded",
+        "status": "ok" if store.db.status in ("connected", "disabled") and ranker != "unavailable" else "degraded",
         "service": "probaho-api",
         "version": VERSION,
         "phase": PHASE,
@@ -132,6 +257,9 @@ def health() -> dict:
         "clock": s["clock"],
         "ingest": {**s["totals"], "state_version": s["state_version"], "loaded_from": s["loaded_from"]},
         "roles": roles_health(),
+        "global_ingest_status": store.global_ingest_status,
+        "policy_version": fusion_mod.POLICY_VERSION,
+        "ranker": ranker,
     }
 
 
@@ -189,6 +317,7 @@ def ingest_sample(name: str) -> dict:
 def admin_reset() -> dict:
     t0 = time.perf_counter()
     store.reset()
+    cases_mod.reset(store)
     return {"reset": True, "ms": round((time.perf_counter() - t0) * 1000), "summary": store.summary()}
 
 
@@ -200,6 +329,7 @@ def admin_db_reconnect() -> dict:
     if store.db.usable:
         try:
             r = store.sync_all()
+            cases_mod.flush(store)
             result["synced"] = r["synced"]
             if r.get("reloaded"):
                 result["reloaded"] = True
@@ -214,16 +344,16 @@ def admin_db_reconnect() -> dict:
 # ---------- reads ----------
 
 
-_overview_cache: tuple[int, dict] | None = None
+_overview_cache: tuple[Store, int, dict] | None = None
 
 
 @app.get("/api/overview")
 def overview() -> dict:
-    """Per-DMA facts computed from ingested rows (cached per state version)."""
+    """Per-DMA facts computed from ingested rows (cached per store and state version, like the roles)."""
     global _overview_cache
-    if _overview_cache is None or _overview_cache[0] != store.version:
-        _overview_cache = (store.version, overview_mod.build(store))
-    return _overview_cache[1]
+    if _overview_cache is None or _overview_cache[:2] != (store, store.version):
+        _overview_cache = (store, store.version, overview_mod.build(store))
+    return _overview_cache[2]
 
 
 @app.get("/api/dmas")

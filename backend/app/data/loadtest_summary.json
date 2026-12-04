@@ -1,0 +1,71 @@
+{
+  "tool": "grafana/k6",
+  "finished_at": "2026-12-04T08:01:20.112Z",
+  "base_url": "http://host.docker.internal:8080",
+  "smoke": false,
+  "method": "ramping VUs 10 -> 25 -> 50, 90 s; each iteration GETs /api/queue, /api/health, /api/intelligence, then sleeps 200 ms",
+  "duration_s": 90.2,
+  "vus_max": 50,
+  "requests": 22545,
+  "rps": 249.8,
+  "error_rate": 0,
+  "checks_pass_rate": 1,
+  "latency_ms": {
+    "avg": 56.5,
+    "p50": 52.7,
+    "p90": 108,
+    "p95": 124.7,
+    "p99": 159,
+    "max": 243.5
+  },
+  "per_endpoint": {
+    "queue": {
+      "p50": 42.9,
+      "p95": 106.3,
+      "p99": 138.3
+    },
+    "health": {
+      "p50": 70.1,
+      "p95": 143.4,
+      "p99": 174
+    },
+    "intelligence": {
+      "p50": 48.2,
+      "p95": 109.7,
+      "p99": 145.8
+    }
+  },
+  "thresholds": [
+    {
+      "metric": "http_req_failed",
+      "rule": "rate<0.01",
+      "passed": true
+    },
+    {
+      "metric": "http_req_duration{endpoint:queue}",
+      "rule": "p(95)<300",
+      "passed": true
+    },
+    {
+      "metric": "http_req_duration",
+      "rule": "p(95)<300",
+      "passed": true
+    },
+    {
+      "metric": "checks",
+      "rule": "rate>0.99",
+      "passed": true
+    },
+    {
+      "metric": "http_req_duration{endpoint:intelligence}",
+      "rule": "p(95)<300",
+      "passed": true
+    },
+    {
+      "metric": "http_req_duration{endpoint:health}",
+      "rule": "p(95)<300",
+      "passed": true
+    }
+  ],
+  "passed": true
+}

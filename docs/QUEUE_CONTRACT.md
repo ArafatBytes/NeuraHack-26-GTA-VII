@@ -129,3 +129,16 @@ every item `review_required: true` with reason "fallback ranker: model unavailab
 `confidence` ≤ 0.40, priority from the work orders' `priority_hint`, SLA hours left, work-order
 age and the raw count of reports in 6 h, with the same `factors` keys (values explained in `why`).
 The degraded banner says which role is down.
+
+## Corrections to match the implementation (Phase 3 integration)
+
+- `GET /api/queue/{dma_id}` returns `{clock, policy_version, ranker, degraded, item}` (404 for a DMA not in dma_master).
+- `crew_suggestion` is `{crew_id, crew_name, job_no, reason}` for assigned items and `null` otherwise. The reason an eligible item got no crew is in `crew_plan.unassigned`, an excluded one in `crew_plan.excluded`; the UI shows those reasons.
+- F3 (billing artifact) sets `next_step.crew_type` to `null` for `meter_billing_review` ("no crew" per the problem statement), although the catalogue above says `meter_audit`. The crew optimizer therefore excludes it with "needs no crew".
+- Fallback items have `pattern: "unassessed"`, `hypotheses: []` and `rules_fired: []`; the UI must handle that.
+- `clock.basis` is the real event that set the replay clock (`store.clock()["basis"]`), not a fixed string.
+- `GET /api/health` also carries `policy_version`, `ranker` (`"unavailable"` and status `degraded` if the queue cannot be built) and `global_ingest_status`. The queue is cached per (store, state version, disabled roles).
+- When the store's global ingest status is not `ok` (Scenario C's feed-status file says `degraded`), `degraded.active` is true and the first note says so: the brief's "ingest degraded" banner.
+- F6's caveat for flag-only metric rows names when the carried-forward values were observed (`values_observed_at`) and when the flags arrived, e.g. "values last observed 2025-12-01T00:00:00Z, flags applied 18:00 UTC"; `frozen.since` stays the earliest of the stale sensor's `last_live_at` and the flag time.
+- Chaos toggles for the resilience demo: `GET /api/admin/roles` (each role with `disabled`), `POST /api/admin/roles/{name}/disable` and `/enable` (404 for an unknown role); the three calls return the role list.
+- A crew-planner failure leaves the ranked queue intact: `crew_plan` is empty with a note saying suggestions are unavailable.

@@ -1,9 +1,12 @@
 """Role 1 — Temporal / NRW anomaly.
 
 Reads each DMA's latest metric row against the DMA's own 28-day baseline (features.py) and asks
-two independent questions: which pattern does a classifier trained on the team's labelled corpus
-see, and which signature rules from the brief fire. The score is the model's probability of a
-LOSS pattern only, so a billing artifact or a demand surge, however unusual, scores low.
+two independent questions: which pattern does the pattern_v2 ensemble see (ExtraTrees + XGBoost +
+spline logistic regression on 13 base + 13 causal context features, soft vote, temperature-
+calibrated; chosen in the tournament documented in backend/train/LEADERBOARD.md), and which
+signature rules from the brief fire. The score is the probability of a LOSS pattern only, so a
+billing artifact or a demand surge, however unusual, scores low. Uncertainty is explicit: the
+90% split-conformal set and the spread between the three members both lower confidence.
 """
 
 from __future__ import annotations
@@ -13,18 +16,24 @@ import json
 import math
 from pathlib import Path
 
+import warnings
+
 import joblib
 import numpy as np
+import pandas as pd
 from threadpoolctl import threadpool_limits
 
+from ..ensemble import CLASSES, anomaly_score
 from ..features import BASELINE_DAYS, FEATURE_COLUMNS, MIN_BASELINE_DAYS
 from .base import Ctx, envelope, evidence
 
 NAME = "temporal"
 TITLE = "Temporal / NRW anomaly"
-VERSION = "1.0.0"
+VERSION = "2.0.0"
 TECHNIQUES = ["robust 28-day baseline (median/MAD)", "robust z-score", "CUSUM", "7-day trend slope", "signature rules",
-              "gradient boosting (HistGradientBoostingClassifier)", "IsolationForest"]
+              "3-model soft-vote ensemble (ExtraTrees + XGBoost + spline logistic regression)", "13 causal context features",
+              "temperature calibration", "split-conformal prediction sets", "member disagreement",
+              "anomaly ensemble (IsolationForest, LOF, robust Mahalanobis, robust z, CUSUM)"]
 
 MODELS = Path(__file__).resolve().parents[1] / "models"
 LOSS_CLASSES = ("physical_loss_suspected", "demand_plus_loss")
@@ -35,18 +44,33 @@ FLAG_FACTOR = 0.6  # stale or estimated values
 DISAGREE_FACTOR = 0.7  # rules and model point at different patterns
 HISTORY_ROWS = 21
 RANGE_ROWS = 3
+CONFORMAL_FACTOR = 0.75  # the 90% conformal set holds more than one pattern: the model cannot rule the others out
+DISAGREE_STD = 0.15  # members' P(loss) spread above this (15 points) marks a row the ensemble is unsure about
+SPREAD_FACTOR = 0.8
+ANOMALY_P99 = 0.99  # anomaly_v2 percentile: more unusual than 99% of normal training days
 
 
 @functools.cache
 def _models() -> tuple:
     """Load once per process; a missing or mismatched model raises, and the guard marks the role down."""
-    meta = json.loads((MODELS / "pattern_v1.json").read_text(encoding="utf-8"))
-    if meta["features"] != FEATURE_COLUMNS:
-        raise RuntimeError("pattern_v1 was trained on a different feature list; retrain with backend/train/train_pattern.py")
-    model = joblib.load(MODELS / "pattern_v1.joblib")
-    iforest = joblib.load(MODELS / "iforest_v1.joblib")
-    slim = {**meta, "metrics": {k: {m: v[m] for m in ("rows", "macro_f1", "accuracy", "false_alarm_rate")} for k, v in meta["metrics"].items()}}
-    return model, iforest, meta, slim
+    ens = joblib.load(MODELS / "pattern_v2.joblib")
+    det = joblib.load(MODELS / "anomaly_v2.joblib")
+    v2 = json.loads((MODELS / "pattern_v2.json").read_text(encoding="utf-8"))
+    # normal-day reference quantiles of robust z / slope / CUSUM, from the same corpus (pattern_v1 training run)
+    ref = json.loads((MODELS / "pattern_v1.json").read_text(encoding="utf-8"))["normal_reference"]
+    keep = ("rows", "macro_f1", "accuracy", "false_alarm_rate", "log_loss")
+    slim = {
+        "name": "pattern_v2", "final_config": v2.get("final_config"), "members": ens.member_names,
+        "features": FEATURE_COLUMNS, "context_features": "13 causal context features (app/features_extra.py)",
+        "temperature": round(ens.temperature, 4), "coverage_target": ens.coverage_target,
+        "metrics": {k: {m: v.get(m) for m in keep} | {"per_class_recall": {c: x["recall"] for c, x in v.get("per_class", {}).items()}}
+                    for k, v in v2.get("metrics", {}).items()},
+        "baseline_pattern_v1": {k: v.get("macro_f1") for k, v in v2.get("pattern_v1_baseline", {}).get("metrics", {}).items()},
+        "calibration_ece_after": {k: v.get("ece_after") for k, v in v2.get("calibration", {}).items() if isinstance(v, dict)},
+        "conformal": v2.get("conformal", {}).get("class_conditional", {}),
+        "disagreement_auroc": {k: v.get("auroc_std") for k, v in v2.get("disagreement", {}).items() if isinstance(v, dict)},
+    }
+    return ens, det, ref, slim
 
 
 def _num(x, digits: int | None = None) -> float | None:
@@ -100,8 +124,8 @@ def _rules(f: dict) -> list[str]:
 
 
 def run(ctx: Ctx) -> dict:
-    model, iforest, meta, slim = _models()
-    classes = [str(c) for c in model.classes_]
+    ens, det, ref, slim = _models()
+    classes = list(CLASSES)
     by_dma: dict[str, list[int]] = {}
     for i, m in enumerate(ctx.metrics):
         by_dma.setdefault(m["dma_id"], []).append(i)
@@ -109,30 +133,42 @@ def run(ctx: Ctx) -> dict:
     observed = [i for i, m in enumerate(ctx.metrics) if not str(m.get("source", "")).startswith("generated")]
     wanted = sorted({i for i in latest.values() if i is not None} | set(observed))
     carried = set().union(*(_carried_inflow(ctx, idx) for idx in by_dma.values()))
-    X = ctx.features.iloc[wanted][FEATURE_COLUMNS].to_numpy(dtype=float, copy=True) if wanted else np.empty((0, len(FEATURE_COLUMNS)))
-    for k, i in enumerate(wanted):
-        if i in carried:
-            X[k, INFLOW_FEATURES] = np.nan
-    feats = dict(zip(wanted, X))
-    # a few dozen rows: OpenMP's thread team costs more than it saves and stalls for 0.5 s+ when the CPU is busy
-    with threadpool_limits(1, user_api="openmp"):
-        proba = dict(zip(wanted, model.predict_proba(X))) if wanted else {}
-    # one IsolationForest call for all DMAs: each call costs ~10 ms of fixed overhead
-    iso_cols = [FEATURE_COLUMNS.index(c) for c in meta["iforest"]["features"]]
-    complete = [i for i in latest.values() if i is not None and not np.isnan(feats[i][iso_cols]).any()]
-    iso = dict(zip(complete, (-iforest.score_samples(np.array([feats[i][iso_cols] for i in complete]))).tolist())) if complete else {}
+    # The ensemble's context features look back over each DMA's history, so it scores the whole stored
+    # history at once (the verifier's rule: pass >= 60 days) and the rows we need are sliced out after.
+    frame = ctx.features.copy() if len(ctx.features) else pd.DataFrame(columns=[*FEATURE_COLUMNS, "dma_id", "ts"])
+    if carried:  # a copied inflow is not an observation: blank it for the features and the context features alike
+        rows_c = sorted(carried)
+        frame.loc[frame.index[rows_c], [FEATURE_COLUMNS[k] for k in INFLOW_FEATURES]] = np.nan
+        frame.loc[frame.index[rows_c], "inflow_kl"] = np.nan
+    X = frame[FEATURE_COLUMNS].to_numpy(dtype=float, copy=True) if len(frame) else np.empty((0, len(FEATURE_COLUMNS)))
+    feats = {i: X[i] for i in wanted}
+    # a few hundred rows: OpenMP's thread team costs more than it saves and stalls when the CPU is busy
+    with threadpool_limits(1, user_api="openmp"), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        if len(frame):
+            members = ens.member_proba(frame)
+            P = ens.combine(list(members.values()))
+            loss_idx = [classes.index(c) for c in LOSS_CLASSES]
+            spread = np.stack([m[:, loss_idx].sum(axis=1) for m in members.values()]).std(axis=0)
+            sets = ens.conformal_set(P)
+            anom = anomaly_score(frame, det)
+        else:
+            members, P, spread, sets, anom = {}, np.empty((0, 5)), np.empty(0), [], np.empty(0)
+    proba = {i: P[i] for i in wanted}
+    unc = {i: {"conformal_set": sets[i], "spread": float(spread[i]), "anomaly_pct": float(anom[i]),
+               "members": {n: {c: round(float(v), 4) for c, v in zip(classes, m[i])} for n, m in members.items()}} for i in wanted}
 
     out = {}
     for d in ctx.dmas:
         dma = d["dma_id"]
         i = latest.get(dma)
-        out[dma] = _no_data(dma) if i is None else _assess(ctx, dma, i, by_dma[dma], dict(zip(classes, proba[i].tolist())), feats[i], i in carried, iso.get(i), meta)
+        out[dma] = _no_data(dma) if i is None else _assess(ctx, dma, i, by_dma[dma], dict(zip(classes, proba[i].tolist())), feats[i], i in carried, unc[i], ref)
 
     row_predictions = []
     for i in observed:
         m, p = ctx.metrics[i], proba[i]
         row_predictions.append({"dma_id": m["dma_id"], "ts": m["ts"], "obs_kind": m.get("obs_kind"), "finding": classes[int(np.argmax(p))],
-                                "probs": {c: round(float(v), 4) for c, v in zip(classes, p)}})
+                                "probs": {c: round(float(v), 4) for c, v in zip(classes, p)}, "conformal_set": unc[i]["conformal_set"]})
     return {"dmas": out, "extra": {"model": slim, "row_predictions": row_predictions}}
 
 
@@ -142,7 +178,7 @@ def _no_data(dma: str) -> dict:
                     caveats=["No dma_metrics row with values has been ingested for this DMA."])
 
 
-def _assess(ctx: Ctx, dma: str, i: int, rows: list[int], probs: dict[str, float], x: np.ndarray, carried: bool, iso: float | None, meta: dict) -> dict:
+def _assess(ctx: Ctx, dma: str, i: int, rows: list[int], probs: dict[str, float], x: np.ndarray, carried: bool, unc: dict, ref: dict) -> dict:
     m = ctx.metrics[i]
     f = dict(zip(FEATURE_COLUMNS, x.tolist()))
     src = f"dma_metrics {dma} {m['ts']}"
@@ -194,10 +230,17 @@ def _assess(ctx: Ctx, dma: str, i: int, rows: list[int], probs: dict[str, float]
         caveats.append("Inflow is missing on the latest row, so apparent loss and the loss rules cannot be checked.")
     if finding == "billing_artifact":
         caveats.append("Apparent loss on this row is distorted by billing; use the last clean days' loss range instead.")
-    confidence = probs[finding] * q_base * q_flag * q_age * q_agree
+    cset = unc["conformal_set"]
+    q_set = CONFORMAL_FACTOR if len(cset) > 1 else 1.0
+    if q_set < 1:
+        others = [c.replace("_", " ") for c in cset if c != finding]
+        caveats.append(f"At 90% coverage the model cannot rule out {', '.join(others)}; confidence reduced.")
+    q_spread = SPREAD_FACTOR if unc["spread"] > DISAGREE_STD else 1.0
+    if q_spread < 1:
+        caveats.append(f"The three ensemble members disagree on loss (spread {unc['spread']:.2f}); confidence reduced, needs verification.")
+    confidence = probs[finding] * q_base * q_flag * q_age * q_agree * q_set * q_spread
 
     # Evidence, strongest loss signals first
-    ref = meta["normal_reference"]
     ev = [
         evidence("Night flow vs 28-day baseline", nf, unit="kL/h", baseline=nf / r_nf if nf is not None and r_nf else None, source=src,
                  kind="support" if r_nf is not None and r_nf >= 1.10 else "against" if r_nf is not None and abs(r_nf - 1) <= 0.05 else "context"),
@@ -223,13 +266,15 @@ def _assess(ctx: Ctx, dma: str, i: int, rows: list[int], probs: dict[str, float]
     if "billing_batch" in _flags(m):
         ev.append(evidence("Data-quality flag billing_batch on the row", "billing_batch", source=src, kind="against"))
 
-    if iso is not None:  # the forest flags any unusual day, billing included, so it supports loss only when the model sees loss
-        p99 = meta["iforest"]["normal_train_score"]["p99"]
-        ev.append(evidence("Isolation-forest anomaly score", iso, baseline=p99, source=f"{src} (baseline = 99th percentile on normal training days)",
-                           kind="support" if iso > p99 and finding in LOSS_CLASSES else "context"))
+    # the anomaly ensemble flags any unusual day, billing included, so it supports loss only when the model sees loss
+    ap = unc["anomaly_pct"]
+    ev.append(evidence("Anomaly ensemble: more unusual than this share of normal days", ap, baseline=ANOMALY_P99,
+                       source=f"{src} (anomaly_v2: IsolationForest, LOF, robust Mahalanobis, robust z, CUSUM)",
+                       kind="support" if ap > ANOMALY_P99 and finding in LOSS_CLASSES else "context"))
     for c, p in sorted(probs.items(), key=lambda kv: -kv[1]):
         if p >= 0.05 and not no_baseline:
-            ev.append(evidence(f"Pattern model P({c})", p, source=f"pattern_v1 on {src}", kind="context"))
+            ev.append(evidence(f"Ensemble P({c}), calibrated", p, source=f"pattern_v2 on {src}", kind="context"))
+    ev.append(evidence("90% conformal prediction set", ", ".join(cset), source=f"pattern_v2 on {src}", kind="context"))
 
     excess = None if loss is None or base_loss is None else loss - base_loss
     loss_txt = "apparent loss could not be checked" if excess is None else f"apparent loss {round(excess):+d} kL/day vs baseline"
@@ -263,10 +308,14 @@ def _assess(ctx: Ctx, dma: str, i: int, rows: list[int], probs: dict[str, float]
                  "baseline_loss_kl_day": None if base_loss is None else round(base_loss, 2),
                  "recent_range": [round(min(recent), 2), round(max(recent), 2)] if recent else None,
                  "recent_range_rows": [ctx.metrics[j]["ts"] for j in ok_daily]},
-        "iforest_score": None if iso is None else round(iso, 4),
+        "anomaly_percentile": round(unc["anomaly_pct"], 4),
+        "conformal_set": cset,
+        "member_spread": round(unc["spread"], 4),
+        "members": unc["members"],
         "history": hist,
         "latest_ts": m["ts"],
-        "confidence_factors": {"model_top_prob": round(model_top, 4), "baseline": round(q_base, 3), "flags": q_flag, "age": round(q_age, 3), "agreement": q_agree},
+        "confidence_factors": {"model_top_prob": round(model_top, 4), "baseline": round(q_base, 3), "flags": q_flag, "age": round(q_age, 3),
+                               "agreement": q_agree, "conformal": q_set, "member_spread": q_spread},
     }
     status = "degraded" if q_flag < 1 or q_age < 1 or no_baseline else "ok"
     return envelope(dma, score=score, confidence=confidence, finding=finding, summary=summary, evidence=ev, caveats=caveats, status=status, details=details)

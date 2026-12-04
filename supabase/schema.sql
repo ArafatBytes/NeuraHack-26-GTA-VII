@@ -206,3 +206,62 @@ grant execute on function probaho_reset() to service_role;
 
 -- make the new tables visible to the API immediately
 notify pgrst, 'reload schema';
+
+-- ---------- case workflow (Phase 4) ----------
+-- A case is opened by a human from a queue item and moves open -> assigned -> acknowledged ->
+-- in_progress -> resolved | escalated | false_positive. Every action is one row in case_audit.
+
+create table if not exists cases (
+  case_id                text primary key check (case_id ~ '^CASE-[0-9]{4,}$'),
+  dma_id                 text not null,
+  status                 text not null check (status in ('open', 'assigned', 'acknowledged', 'in_progress', 'resolved', 'escalated', 'false_positive')),
+  owner_role             text not null check (owner_role in ('coordinator', 'crew_lead', 'nrw_analyst')),
+  owner                  text not null,
+  sent_to                text,
+  next_step              text,
+  resolution_code        text,
+  false_positive_reason  text,
+  review_acknowledged    boolean not null default false,
+  work_order_id          text,
+  opened_from            jsonb not null,           -- snapshot of the queue item the human acted on
+  notes                  jsonb not null default '[]',
+  created_at             timestamptz not null,     -- wall clock
+  updated_at             timestamptz not null,
+  created_at_platform    timestamptz,              -- platform clock (latest ingested event)
+  updated_at_platform    timestamptz
+);
+
+create table if not exists case_audit (
+  case_id        text not null references cases (case_id) on delete cascade,
+  seq            integer not null,
+  action         text not null,
+  from_status    text,
+  to_status      text not null,
+  actor_role     text not null,                    -- coordinator | crew_lead | nrw_analyst | system
+  actor          text not null,
+  at             timestamptz not null,
+  at_platform    timestamptz,
+  note           text,
+  detail         text,
+  evidence_hash  text not null,
+  primary key (case_id, seq)
+);
+
+create index if not exists cases_dma_status on cases (dma_id, status);
+-- the same rejected row is never stored twice for one batch
+create unique index if not exists ingest_rejections_batch_row on ingest_rejections (batch_id, row_number);
+
+alter table cases enable row level security;
+alter table case_audit enable row level security;
+grant select, insert, update, delete, truncate on cases, case_audit to service_role;
+
+create or replace function probaho_reset() returns void
+language sql security definer set search_path = public as $$
+  truncate case_audit, cases, ingest_rejections, ingest_batches, validation_truth, dma_metrics, citizen_reports,
+           work_orders, pressure_events, critical_sites, crews, landmark_gazetteer,
+           dma_boundaries, dma_master restart identity;
+$$;
+revoke execute on function probaho_reset() from public, anon, authenticated;
+grant execute on function probaho_reset() to service_role;
+
+notify pgrst, 'reload schema';

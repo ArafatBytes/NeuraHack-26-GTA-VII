@@ -55,7 +55,7 @@ def test_contract_every_dma_and_cautious_wording(base):
         text = " ".join([e["summary"], *e["caveats"], *(ev["label"] for ev in e["evidence"])]).lower()
         assert not re.search(r"theft|illegal|fraud|proof|confirmed leak", text)
         d = e["details"]
-        assert set(d) >= {"probs", "features", "rules", "loss", "iforest_score", "history", "latest_ts"}
+        assert set(d) >= {"probs", "features", "rules", "loss", "anomaly_percentile", "conformal_set", "member_spread", "members", "history", "latest_ts"}
         assert len(d["features"]) == 13 and len(d["history"]) == 21
         assert abs(sum(d["probs"].values()) - 1) < 1e-3
     model = res["extra"]["model"]
@@ -190,3 +190,13 @@ def test_signature_rules():
     assert temporal._rules({**flat, "metered_ratio": 1.1, "inflow_ratio": 1.3, "night_flow_ratio": 1.5, "loss_change_frac": 0.2}) == \
         ["physical_loss_suspected", "demand_plus_loss"]
     assert temporal._rules({k: float("nan") for k in flat}) == []
+
+
+def test_validation_reports_conformal_set_coverage():
+    from app import validation
+    s = store()
+    ctx = build_ctx(s)
+    t = validation.build(s, {"temporal": temporal.run(ctx)})["organizer_tags"]
+    assert t["scored"] == 5 and t["correct"] >= 4 and t["in_set"] == t["scored"]  # every tag inside the 90% set
+    surge = next(r for r in t["rows"] if r["tag"] == "heat_demand_surge")  # +7% metered and inflow: borderline
+    assert "demand_surge" in surge["conformal_set"] and surge["in_set"]

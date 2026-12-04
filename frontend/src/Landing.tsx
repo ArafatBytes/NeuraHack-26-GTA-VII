@@ -1,10 +1,11 @@
 import {
   Activity, ArrowDown, ArrowRight, ArrowUpRight, Ban, ChartLine, Check, CircleCheckBig, ClipboardList, Clock, Droplets, Gauge, GitMerge, HardHat,
-  Headset, MapPin, Megaphone, MessagesSquare, Microscope, Receipt, Scale, ThermometerSun, WifiOff, type LucideIcon,
+  Footprints, Headset, MapPin, Megaphone, MessagesSquare, Microscope, Receipt, Scale, ThermometerSun, WifiOff, type LucideIcon,
 } from 'lucide-react'
 import { motion } from 'motion/react'
 import { Component, lazy, Suspense, useState, type CSSProperties, type ReactNode } from 'react'
 import { bn, noteFor, signed, upliftLevel, useJson, type MetricRow, type Overview, type OverviewDma } from './overview'
+import { BAND_LABEL, type Queue } from './console/queue'
 import { EASE, Em, Link, Mark, ThemeButton, tone, useHealth, useTheme, Wordmark } from './shared'
 
 const HeroScene = lazy(() => import('./HeroScene'))
@@ -252,62 +253,55 @@ function Confluence() {
 
 /* ---------- 03 one DMA's evidence, live from the API ---------- */
 
-const PREVIEW_DMA = 'DMA-GUL-014' // the DMA the brief's own example card describes
+const PREVIEW_DMA = 'DMA-GUL-014' // the DMA the brief's own example card describes; the signal visuals above still use it
 
-function PriorityPreview({ o }: { o: Overview | null }) {
-  const [stale, setStale] = useState(false)
+/** Fixed Bangla wording per hypothesis and next-step key. The numbers in the sentence come from the live item. */
+const BN_PATTERN: Record<string, string> = {
+  physical_loss: 'ভৌত পানি-ক্ষতির সন্দেহ (যাচাই প্রয়োজন)',
+  demand_plus_loss: 'চাহিদা বৃদ্ধি ও সম্ভাব্য ক্ষতি একসঙ্গে',
+  demand_surge: 'চাহিদা বৃদ্ধির অস্বাভাবিক ধরন',
+  data_artifact: 'বিলিং বা মিটারের তথ্যে অসঙ্গতি',
+  report_driven_unverified: 'শুধু অভিযোগ, এখনও যাচাই হয়নি',
+  normal: 'অস্বাভাবিক কিছু পাওয়া যায়নি',
+}
+const BN_STEP: Record<string, string> = {
+  remote_verify: 'আগে দূর থেকে যাচাই: অভিযোগকারীদের সঙ্গে কথা বলা, মিটার ও SCADA ইতিহাস দেখা',
+  acoustic_survey: 'শব্দ-শনাক্তকারী দল দিয়ে যাচাই, খননের আগে',
+  pressure_survey: 'চাপ জরিপ: এলাকার চাপের ধরন দেখা',
+  meter_billing_review: 'মিটার ও বিলিং তথ্যের পর্যালোচনা',
+  dma_boundary_review: 'DMA সীমানা ও ভাল্ভ পর্যালোচনা',
+  monitor: 'এখনই কিছু নয়, পরের চক্রে আবার দেখা',
+  escalate: 'জোনাল ইঞ্জিনিয়ারকে জানানো',
+}
+const BN_BAND = { high: 'বেশি', medium: 'মাঝারি', low: 'কম' } as const
+
+/** The brief's section 8 card for the live rank-1 item: every line comes from GET /api/queue. */
+function PriorityPreview({ q }: { q: Queue | null }) {
   const [bnMode, setBn] = useState(false)
-  const d = o?.dmas.find((x) => x.dma_id === PREVIEW_DMA)
+  const item = q?.items[0]
   const toggle = 'rounded-md px-3 py-1.5 text-[12.5px] font-medium transition-colors duration-200'
-  if (!o || !d || !d.latest) {
-    return <Reveal className="card rounded-3xl p-8 text-center text-[14px] text-ink/55">Waiting for the API to compute this DMA’s evidence…</Reveal>
+  if (!q || !item) {
+    return <Reveal className="card rounded-3xl p-8 text-center text-[14px] text-ink/55">Waiting for the API to compute the ranked queue…</Reveal>
   }
-  const up = d.latest.night_flow_uplift_pct
-  const r = d.reports
-  const indep = r.in_window - r.explicit_duplicates_in_window
-  const wo = d.open_work_orders[0]
-  const loss = d.apparent_loss_recent
-  const site = d.critical_sites[0]
-  const crew = o.crews_available[0]
-  const p = d.pressure
-  const pattern = up != null && up >= 10 ? (r.in_window >= 2 ? 'Night-flow uplift + report cluster' : 'Night-flow uplift') : 'No unusual night flow'
-  const rows: [LucideIcon, string, ReactNode][] = [
-    [Activity, 'Pattern', pattern],
-    [ChartLine, 'Evidence', [up != null && `${signed(up)} vs 28-day baseline`, `${r.in_window} reports in ${r.window_h} h (${indep} after explicit duplicates)`, wo && `${wo.wo_id} open ${wo.age_days} d`].filter(Boolean).join(' · ')],
-    [MapPin, 'Impact', [loss?.min_kl_day != null && loss.max_kl_day != null && `Apparent loss ${Math.round(loss.min_kl_day)}–${Math.round(loss.max_kl_day)} kL/day`, site && `${site.site_type} ${site.distance_m} m from the DMA centre`].filter(Boolean).join(' · ')],
-    [HardHat, 'Crew free now', crew ? `${crew.crew_id} · ${crew.crew_name} (${crew.crew_type.replace('_', ' ')}, up to ${crew.max_jobs_per_shift} jobs)` : 'No crew available'],
-    [
-      Clock,
-      'Pressure feed',
-      stale ? (
-        <span className="font-medium text-warn">Simulated stale feed: rule F6 caps confidence at 0.60, freezes the rank and shows the last live time.</span>
-      ) : p ? (
-        `${p.feed_status ?? 'unknown'} · ${p.sensor_id ?? 'sensor'} · ${p.event_id} ${p.ts_end ? 'ended' : 'ongoing'} at ${p.pressure_kpa} kPa`
-      ) : (
-        'No pressure sensor for this DMA'
-      ),
-    ],
+  const c = item.evidence_card
+  const band = BAND_LABEL[item.confidence_band]
+  const rows: [LucideIcon, string, string][] = [
+    [Activity, 'Pattern', c.pattern],
+    [ChartLine, 'Evidence', c.evidence],
+    [MapPin, 'Impact', c.impact],
+    [Footprints, 'Next step', c.next_step],
+    [Clock, 'Caveat', c.caveat],
   ]
   return (
     <Reveal className="card rounded-3xl p-5 md:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="label flex items-center gap-2">
           <span className="animate-pulse-dot size-1.5 rounded-full bg-ok" style={{ boxShadow: '0 0 0 0 var(--color-ok)' }} />
-          Live from the API · {o.clock.local?.replace(' (UTC+6)', '')}
+          Live rank #1 · {q.clock.local.replace(' (UTC+6)', '')} · policy {q.policy_version}
         </p>
-        <div className="flex gap-2">
-          <div className="flex rounded-lg border border-ink/10 bg-ink/[0.03] p-0.5" role="group" aria-label="Pressure feed">
-            <button type="button" aria-pressed={!stale} onClick={() => setStale(false)} className={`${toggle} ${!stale ? 'bg-surface text-ink shadow-sm' : 'text-ink/55 hover:text-ink'}`}>
-              Feed as ingested
-            </button>
-            <button type="button" aria-pressed={stale} onClick={() => setStale(true)} className={`${toggle} ${stale ? 'bg-warn/15 text-warn' : 'text-ink/55 hover:text-ink'}`}>
-              Simulate stale
-            </button>
-          </div>
-          <button type="button" aria-pressed={bnMode} onClick={() => setBn(!bnMode)} className={`${toggle} border font-bn ${bnMode ? 'bg-brand border-transparent' : 'border-ink/10 text-ink/60 hover:text-ink'}`}>
-            বাংলা
-          </button>
-        </div>
+        <button type="button" aria-pressed={bnMode} onClick={() => setBn(!bnMode)} className={`${toggle} border font-bn ${bnMode ? 'bg-brand border-transparent' : 'border-ink/10 text-ink/60 hover:text-ink'}`}>
+          বাংলা
+        </button>
       </div>
 
       <div className="mt-7 flex flex-wrap items-end justify-between gap-4 border-b border-ink/10 pb-6">
@@ -316,30 +310,31 @@ function PriorityPreview({ o }: { o: Overview | null }) {
             <Droplets className="size-6" />
           </span>
           <div>
-            <p className="font-mono text-[11.5px] font-medium tracking-[0.14em] text-ink/50">EVIDENCE CARD</p>
-            <h3 className="text-[26px] leading-tight font-semibold tracking-[-0.02em]">{d.dma_id}</h3>
-            <p className="text-[14px] text-ink/55">{d.name}</p>
+            <p className="font-mono text-[11.5px] font-medium tracking-[0.14em] text-ink/50">PRIORITY CASE · RANK #{item.rank}</p>
+            <h3 className="text-[26px] leading-tight font-semibold tracking-[-0.02em]">{item.dma_id}</h3>
+            <p className="text-[14px] text-ink/55">{item.name}</p>
           </div>
         </div>
         <div className="sm:text-right">
-          <p className="font-mono text-[11.5px] font-medium tracking-[0.14em] text-ink/50">NIGHT FLOW</p>
+          <p className="font-mono text-[11.5px] font-medium tracking-[0.14em] text-ink/50">CONFIDENCE</p>
           <p className="font-display text-[26px] leading-tight font-semibold tracking-[-0.02em] text-accent">
-            {d.latest.night_flow_kl_h} <span className="text-[15px] font-medium text-ink/55">kL/h</span>
+            {item.confidence.toFixed(2)} <span className="text-[15px] font-medium text-ink/55">{band.toLowerCase()}</span>
           </p>
-          <p className="text-[13px] text-ink/55">baseline {d.latest.baseline_night_flow_kl_h} kL/h</p>
+          <p className="text-[13px] text-ink/55">
+            priority {item.priority.toFixed(2)}
+            {item.review_required ? ' · human review required' : ''}
+          </p>
         </div>
       </div>
 
       {bnMode ? (
         <p lang="bn" className="mt-6 font-bn text-[18px] leading-[1.9] text-ink/85">
-          {d.dma_id} ({d.name}) এলাকায় গত {bn(r.window_h)} ঘণ্টায় পানি নিয়ে {bn(r.in_window)}টি অভিযোগ এসেছে, এর মধ্যে {bn(r.explicit_duplicates_in_window)}টি আগের অভিযোগের পুনরাবৃত্তি।{' '}
-          {up != null && (
-            <>
-              রাতে পানির প্রবাহ এলাকাটির নিজস্ব ২৮ দিনের স্বাভাবিক মাত্রার চেয়ে {bn(Math.abs(Math.round(up)))}% {up >= 0 ? 'বেশি' : 'কম'}।{' '}
-            </>
-          )}
-          {stale && <span className="font-medium text-warn">চাপ মাপার সেন্সরের তথ্য পুরোনো হলে এই মূল্যায়নের ওপর আস্থা কমিয়ে দেওয়া হবে। </span>}
-          {crew && <>এই মুহূর্তে {crew.crew_id} দলটি কাজের জন্য প্রস্তুত।</>}
+          {item.dma_id} ({item.name}) এলাকা এখন অগ্রাধিকার তালিকায় {bn(item.rank)} নম্বরে, অগ্রাধিকার স্কোর {bn(item.priority.toFixed(2))}। ধরন: {BN_PATTERN[item.pattern] ?? item.pattern_label}।{' '}
+          এই মূল্যায়নের ওপর আস্থা {BN_BAND[item.confidence_band]} ({bn(item.confidence.toFixed(2))})।{' '}
+          {item.frozen.is_frozen && <span className="font-medium text-warn">চাপের সেন্সরের তথ্য পুরোনো, তাই র‍্যাঙ্ক স্থির রাখা হয়েছে। </span>}
+          {item.review_required && <span className="font-medium text-warn">কাজ শুরুর আগে একজন মানুষকে পর্যালোচনা করতে হবে। </span>}
+          পরবর্তী নিরাপদ পদক্ষেপ: {BN_STEP[item.next_step.key] ?? item.next_step.label}।{' '}
+          {item.crew_suggestion && <>প্রস্তাবিত দল {item.crew_suggestion.crew_id}, কাজ {bn(item.crew_suggestion.job_no)}। চূড়ান্ত সিদ্ধান্ত নেন মানুষ।</>}
         </p>
       ) : (
         <dl className="mt-2">
@@ -356,7 +351,12 @@ function PriorityPreview({ o }: { o: Overview | null }) {
       )}
       <p className="mt-5 flex items-center gap-2 text-[13px] text-ink/50">
         <Headset className="size-4 shrink-0" />
-        Every value above is computed from ingested rows. Confidence and rank come from the fusion layer, and a person decides what the crew does.
+        <span>
+          Computed by the fusion layer from ingested rows; a person decides what the crew does.{' '}
+          <Link to="/app/command" className="font-semibold text-accent underline underline-offset-2">
+            Open the command center
+          </Link>
+        </span>
       </p>
     </Reveal>
   )
@@ -390,6 +390,7 @@ export default function Landing() {
   const { theme, toggle } = useTheme()
   const version = health?.ingest.state_version
   const o = useJson<Overview>('/api/overview', version)
+  const queue = useJson<Queue>('/api/queue', version)
   const gulRows = useJson<MetricRow[]>(`/api/dmas/${PREVIEW_DMA}/metrics`, version)
   const byId = (id: string) => o?.dmas.find((d) => d.dma_id === id)
   const heroDmas = o?.dmas.map((d) => ({ id: d.dma_id, name: d.name, lat: d.centroid_lat, lon: d.centroid_lon, risk: upliftLevel(d.latest?.night_flow_uplift_pct), note: noteFor(d) }))
@@ -637,9 +638,9 @@ export default function Landing() {
                 </>
               }
             >
-              Every recommendation opens to the evidence behind it, computed from the data and nothing else. Simulate a stale pressure feed to see the rule that stops the platform from showing high certainty on old data.
+              Every recommendation opens to the evidence behind it, computed from the data and nothing else. When a pressure feed goes stale, the rule that stops the platform from showing high certainty on old data caps the confidence and freezes the rank, and the card says so.
             </SectionHead>
-            <PriorityPreview o={o} />
+            <PriorityPreview q={queue} />
           </div>
         </Section>
 
