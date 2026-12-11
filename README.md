@@ -34,8 +34,9 @@ change with the scenario.
 
 ![Signal Atlas flow view stepping through Signals, Intercept, Discover, Detect and Act, then replaying scenarios C and B + C](docs/media/atlas-flow.gif)
 
-The same 70 nodes and 137 edges as a 3D network. It can be rotated, zoomed and searched, and every
-card opens the evidence behind it. Here the baseline gives way to Scenario B (citizen report flood).
+The same 70 nodes and 137 edges as a 3D network. The stage hubs and the nearest few nodes show as
+cards and the rest as small chips; it can be rotated, zoomed and searched, and every node opens the
+evidence behind it. Here the baseline gives way to Scenario B (citizen report flood).
 
 ![Signal Atlas 3D network view rotating, then switching to scenario B](docs/media/atlas-network.gif)
 

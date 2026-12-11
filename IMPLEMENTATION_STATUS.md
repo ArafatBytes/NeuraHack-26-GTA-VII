@@ -160,6 +160,7 @@ Last updated: 2026-12-12 · **Champion, NSUCEC NeuraHack 2026** · Phases 0–8 
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-12 | Atlas network view: full cards cover at most 42 % of the pane (was 75 %), cards glide to their de-overlapped spot, chips stay chips across a scenario change | The view shook (cards jumped up to 177 px between frames) and, after any scenario switch, drew about 60 full cards at once. Now 11 full cards and at most 1 px of movement per frame |
 | 2026-12-12 | Signal Atlas ships as static files under `frontend/public/atlas/`, not as a console route | It was built framework-free and works without the API; nginx serves it as is, so the simulator stays up even when the API is down |
 | 2026-12-12 | README demo block sits between `showcase` markers and the Docs page drops it | GitHub readers get recordings; inside the app the same file stays a setup guide |
 | 2026-12-12 | `absolute_redirect off` in nginx | `/atlas` and `/grafana` redirected to port 80 and lost the public port |

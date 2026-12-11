@@ -14,6 +14,7 @@ const sc = (p, k) => ({ x: p.x * k, y: p.y * k, z: p.z * k });
 const frac = v => v - Math.floor(v);
 function rotate(p, yaw, pitch) { const a = Math.cos(yaw), i = Math.sin(yaw), n = Math.cos(pitch), r = Math.sin(pitch), o = p.x * a + p.z * i, l = p.z * a - p.x * i; return { x: o, y: p.y * n - l * r, z: p.y * r + l * n }; }
 // base card sizes in CSS px: must match .gnode / .gnode.is-hub heights and widths in atlas.css
+const COVER = 0.42, SETTLE = 0.1;   // share of the pane full cards may cover; how fast a card glides to its de-overlapped spot (per frame)
 const CARD = { w: 140, h: 108 }, HUB = { w: 184, h: 136 }, TOPM = 40, BOTM = 60;   // pane overlays: count label, bottom bar
 const clampIn = (v, a, b) => (a > b ? (a + b) / 2 : Q(v, a, b));
 // MiniWeb ea(): the ellipsoid spans the pane (between the top label and the bottom bar)
@@ -99,7 +100,8 @@ class NetGraph {
       it.node = n;
       it.latFrac = n.kind === 'role' ? 0.22 + 0.68 * Math.log10(Math.max(1, n.ref.latency_ms || 1)) / Math.log10(maxLat) : 0;
       it.ri = n.kind === 'rule' ? ri++ : 0;
-      const keep = ['is-selected', 'is-connected', 'is-stage', 'is-lit', 'hit'].filter(c => it.el.classList.contains(c));
+      // is-chip is kept too: it.chip remembers the state, so dropping the class here left chips drawn as full cards after a scenario change
+      const keep = ['is-chip', 'is-selected', 'is-connected', 'is-stage', 'is-lit', 'hit'].filter(c => it.el.classList.contains(c));
       it.el.className = [`gnode k-${n.kind} f-${n.fam} st-${n.stage}`, n.hub ? 'is-hub' : '', n.isNew ? 'is-newrow' : '', ...keep].filter(Boolean).join(' ');
       if (n.kind === 'dma') it.el.style.setProperty('--prio', A.clamp(n.ref.priority || 0, 0, 1).toFixed(3));
       it.el.dataset.node = n.id;
@@ -259,9 +261,9 @@ class NetGraph {
     // level of detail: hubs and the selection (with its neighbours) are full cards; otherwise the front half of the
     // sphere shows full cards with their mini-visualisation and the back half collapses to compact chips
     const pr = this.items.map(P);
-    // how many plain full cards the pane can hold (75% cover, after the hubs), front-most first
+    // how many plain full cards the pane can hold (COVER of its area, after the hubs), front-most first; the rest stay chips
     const hubsN = narrow ? 0 : this.items.filter(it => it.node.hub && it.vis).length, k2 = sizeK * sizeK;
-    const budget = Math.max(4, Math.floor((W * Math.max(0, H - TOPM - BOTM) * 0.75 - hubsN * HUB.w * HUB.h * k2) / (CARD.w * CARD.h * k2)));
+    const budget = Math.max(4, Math.floor((W * Math.max(0, H - TOPM - BOTM) * COVER - hubsN * HUB.w * HUB.h * k2) / (CARD.w * CARD.h * k2)));
     const front = new Set(narrow || si >= 0 ? [] : this.items.map((it, g) => g)
       .filter(g => this.items[g].vis && !this.items[g].node.hub && pr[g].depth > (this.items[g].full ? 0.6 : 0.66))   // hysteresis at the rim
       .sort((a, b) => (pr[b].depth + (this.items[b].full ? 0.05 : 0)) - (pr[a].depth + (this.items[a].full ? 0.05 : 0))).slice(0, budget));
@@ -279,7 +281,19 @@ class NetGraph {
       const b = n.hub ? HUB : CARD;
       Object.assign(p, { full, hub: !!n.hub && full, fixed: g === si, w: full ? b.w * p.s : 0, h: full ? b.h * p.s : 0 });
     });
+    // relax() solved from the bare projection each frame lets a pair flip its push axis and throw a card across the
+    // pane. So it starts from last frame's offsets (slightly decayed, so a card drifts home once it has room), and
+    // each card glides towards the new offset instead of jumping to it.
+    pr.forEach((p, g) => { const it = this.items[g]; p.rx = p.x; p.ry = p.y; if (p.full && it.ox !== undefined) { p.x += it.ox * 0.94; p.y += it.oy * 0.94; } });
     this.relax(pr);
+    const k = this.reducedMotion ? 1 : SETTLE;
+    pr.forEach((p, g) => {
+      const it = this.items[g], tx = p.x - p.rx, ty = p.y - p.ry;
+      if (it.ox === undefined || !it.vis) { it.ox = tx; it.oy = ty; }
+      else { it.ox += (tx - it.ox) * k; it.oy += (ty - it.oy) * k; if (Math.abs(tx - it.ox) + Math.abs(ty - it.oy) > 0.5) this.tweening = true; }
+      const w = p.full ? p.w : 60, h = p.full ? p.h : 24;
+      p.x = clampIn(p.rx + it.ox, w / 2 + 4, W - w / 2 - 4); p.y = clampIn(p.ry + it.oy, TOPM + h / 2, H - BOTM - h / 2);
+    });
     this.proj = pr;
     const place = (it, p, g) => {
       if (it.chip !== !p.full) { it.chip = !p.full; it.el.classList.toggle('is-chip', it.chip); }
@@ -304,7 +318,7 @@ class NetGraph {
   relax(pr) {
     const W = this.W, H = this.H, GAP = 6, CAP = 140;
     const F = pr.filter((p, g) => p.full && this.items[g].vis && this.items[g].alpha > 0.05);
-    F.forEach(p => { p.x0 = p.x; p.y0 = p.y; });
+    F.forEach(p => { p.x0 = p.rx; p.y0 = p.ry; });   // the 140 px cap is measured from the projected spot
     for (let pass = 0; pass < 12; pass++) {
       for (let i = 0; i < F.length; i++) for (let j = i + 1; j < F.length; j++) {
         const a = F[i], b = F[j]; if (a.fixed && b.fixed) continue;

@@ -44,7 +44,8 @@ About 5 minutes.
 | Stage 4, Detect | Rules F1, F5 and F11 fire at baseline; GUL-014 is rank 1 with priority 0.79 |
 | Click **Stale pressure feed** (C) | Degraded banner; GUL-014 stays rank 1 at 0.57; the clock reads 2025-12-02 00:00 BST |
 | Click **B+C** | 83 nodes; the banner stays; report-driven rules appear |
-| **Network** view | The same nodes in 3D; drag rotates, scroll zooms, a click opens the detail panel |
+| **Network** view | The same nodes in 3D: the seven hubs and a few front nodes as cards, the rest as chips. It turns slowly without cards jumping; drag rotates, scroll zooms, a click opens the detail panel |
+| In the Network view switch between scenarios | The view stays sparse: chips do not all expand into cards |
 | **Directory** view, search `GUL` | Only nodes that mention GUL-014 remain |
 | Footer | "computed from main @" and a commit id |
 
