@@ -1,9 +1,12 @@
-import { BookOpen, BrainCircuit, ClipboardList, CornerDownLeft, Database, FlaskConical, HeartPulse, House, LayoutDashboard, MapPin, Moon, RotateCcw, Search, Sun, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, BookOpen, BrainCircuit, ClipboardList, CornerDownLeft, Database, FlaskConical, HeartPulse, House, LayoutDashboard, MapPin, Moon, RotateCcw, Search, Sun, Waypoints, type LucideIcon } from 'lucide-react'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import { Component, lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { EASE, Link, Mark, navigate, ThemeButton, useHealth, useTheme, Wordmark, type Health } from '../shared'
 import { useApi, type Dma } from './api'
 import { Button, Skeleton, Toaster } from './ui'
+
+const ATLAS = '/atlas/'
+const ATLAS_HINT = 'Simulation of the pipeline, from raw signals to the ranked queue'
 
 // Each page is its own chunk: the 3D map loads only with the Command center, and one broken page cannot take the rest down.
 const PAGES = [
@@ -119,6 +122,7 @@ function Palette({ open, onClose, theme, toggleTheme }: { open: boolean; onClose
       ...PAGES.map((p) => ({ key: p.to, label: p.label, hint: p.hint, icon: p.icon, run: () => navigate(p.to) })),
       ...(dmas ?? []).map((d) => ({ key: d.dma_id, label: `${d.dma_id} · ${d.name}`, hint: 'Open its evidence in the Command center', icon: MapPin, run: () => navigate(`/app/command?dma=${d.dma_id}`) })),
       { key: 'theme', label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', hint: 'Appearance', icon: theme === 'dark' ? Sun : Moon, run: toggleTheme },
+      { key: 'atlas', label: 'Signal Atlas', hint: ATLAS_HINT, icon: Waypoints, run: () => window.location.assign(ATLAS) },
       { key: 'home', label: 'Back to the homepage', hint: 'Leave the console', icon: House, run: () => navigate('/') },
     ]
     const words = q.toLowerCase().split(/\s+/).filter(Boolean)
@@ -274,7 +278,14 @@ export default function Console({ path }: { path: string }) {
                 </Link>
               )
             })}
-            {current && <span className="ml-auto hidden shrink-0 pr-3 pl-4 text-[13px] text-ink/55 xl:inline">{current.hint}</span>}
+            {/* a static page of its own (frontend/public/atlas), so a plain link, not a console route */}
+            <a href={ATLAS} title={ATLAS_HINT} className="flex h-9 shrink-0 items-center gap-2 rounded-xl px-3 text-[14px] font-semibold text-ink/65 transition-colors duration-200 hover:text-ink">
+              <Waypoints className="size-4" />
+              <span className="xl:hidden">Atlas</span>
+              <span className="hidden xl:inline">Signal Atlas</span>
+              <ArrowUpRight className="size-3.5 text-ink/40" />
+            </a>
+            {current && <span className="ml-auto hidden shrink-0 pr-3 pl-4 text-[13px] text-ink/55 2xl:inline">{current.hint}</span>}
           </nav>
         </header>
 

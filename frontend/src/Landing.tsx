@@ -418,7 +418,7 @@ const PEOPLE: { icon: LucideIcon; tone: string; who: string; need: string }[] = 
 const FLOW = ['Detect', 'Explain', 'Prioritize', 'Assign', 'Acknowledge', 'Act', 'Resolve / escalate'] as const
 const NEVER = ['Never operates a valve', 'Never changes a bill or a service', 'Never dispatches a crew by itself', 'Never calls a pattern theft'] as const
 const MOTTO = ['Build', 'Fuse', 'Prioritize', 'Deploy', 'Observe'] as const
-const NAV = [['Signals', '#signals'], ['Intelligence', '#intelligence'], ['Scenarios', '#scenarios'], ['Status', '#status']] as const
+const NAV = [['Signals', '#signals'], ['Intelligence', '#intelligence'], ['Scenarios', '#scenarios'], ['Status', '#status'], ['Signal Atlas', '/atlas/']] as const
 
 /* ---------- page ---------- */
 
@@ -492,7 +492,7 @@ export default function Landing() {
             <Rise delay={0.15}>
               <p className="label flex items-center gap-3">
                 <span className="bg-brand h-0.5 w-8 rounded-full" />
-                NSUCEC NeuraHack 2026<span className="hidden sm:inline"> · NRW command platform</span>
+                Champion, NSUCEC NeuraHack 2026<span className="hidden sm:inline"> · NRW command platform</span>
               </p>
             </Rise>
             <Rise delay={0.28}>
@@ -853,6 +853,9 @@ export default function Landing() {
                       {label}
                     </Link>
                   ))}
+                  <a href="/atlas/" className="inline-flex h-10 items-center text-[14.5px] font-semibold text-accent underline underline-offset-4 hover:text-ink">
+                    Watch the pipeline simulation
+                  </a>
                 </div>
               </div>
               <Link to="/app/command" className="group bg-brand flex h-13 items-center gap-3 rounded-xl pr-2.5 pl-6 text-[15px] font-semibold shadow-[0_14px_30px_-10px_var(--color-accent)] transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.97]">
@@ -873,7 +876,7 @@ export default function Landing() {
           </span>
           Probaho · Team GTA VII
         </p>
-        <p>Built for NSUCEC NeuraHack 2026. All data is synthetic; nothing here maps to real utility assets.</p>
+        <p>Champion of NSUCEC NeuraHack 2026. All data is synthetic; nothing here maps to real utility assets.</p>
       </footer>
     </DownContext.Provider>
   )

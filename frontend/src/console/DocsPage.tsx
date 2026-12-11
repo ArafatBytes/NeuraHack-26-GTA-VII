@@ -189,7 +189,8 @@ function compile(md: string) {
   if (hit) return hit
   const heads: Heading[] = []
   const seen = new Map<string, number>()
-  const html = (marked.parse(md, { async: false }) as string)
+  // the README's screenshot block is for GitHub; inside the app it would show the app to itself
+  const html = (marked.parse(md.replace(/<!-- showcase:start -->[\s\S]*?<!-- showcase:end -->/g, ''), { async: false }) as string)
     .replace(/<h([1-5])[^>]*>([\s\S]*?)<\/h\1>/g, (_, n: string, inner: string) => {
       const text = inner.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
       const base = text.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').trim().replace(/\s/g, '-') || 'section'

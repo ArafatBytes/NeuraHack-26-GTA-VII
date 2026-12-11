@@ -3,7 +3,7 @@
 Live tracker for `IMPLEMENTATION_PLAN.md`. Updated at the end of every phase, in the same
 commit as the code. **To resume work: read "Resume here" first.**
 
-Last updated: 2026-12-04 · Phases 0–8 on `main` (183 tests); post-merge review fixes in; console redesign merged from `feature/frontend-polish`
+Last updated: 2026-12-12 · **Champion, NSUCEC NeuraHack 2026** · Phases 0–8 on `main` (183 tests); Signal Atlas served at `/atlas/`; README with recorded demos
 
 ---
 
@@ -13,8 +13,13 @@ Last updated: 2026-12-04 · Phases 0–8 on `main` (183 tests); post-merge revie
   the `pattern_v2` ensemble, fusion and ranking, crews, Command Center, cases and audit, scenario
   replay A–E and B+C, grounded EN/BN briefs, Health page with chaos toggles, Prometheus metrics,
   k6 load test, docs. The team re-ran `supabase/schema.sql`; the API loads cases from Supabase.
-- **Next action:** Phase 9 (VPS deploy, demo rehearsal of Scenarios B and C); optionally a CI
-  workflow.
+- **Result:** Team GTA VII won NSUCEC NeuraHack 2026 (Champion).
+- **Signal Atlas:** the pipeline simulator is part of the app at `/atlas/` (static files in
+  `frontend/public/atlas/`, snapshot computed from `main` by `scripts/export_atlas_snapshot.py`),
+  linked from the console page bar, the console search and the homepage. Walkthrough:
+  `walkthroughs/SIGNAL_ATLAS_WALKTHROUGH.md`.
+- **Next action:** on the server, `git pull && docker compose up -d --build` to publish the atlas;
+  optionally a CI workflow.
 - **Open from review:** none. The six frontend fixes from the post-merge review (NRW analyst as a
   case owner, reset confirm on Scenarios, brief panel reset on new evidence, data-driven load-test
   and role-count text) landed with the console redesign.
@@ -35,6 +40,7 @@ Last updated: 2026-12-04 · Phases 0–8 on `main` (183 tests); post-merge revie
 | 7 | Chaos panel, observability, Prometheus/Grafana | **Done** | `walkthroughs/PHASE_7_WALKTHROUGH.md` |
 | 8 | Load test, docs, validation page (no CI workflow yet) | **Done** | `walkthroughs/PHASE_8_WALKTHROUGH.md` |
 | 9 | Contabo VPS deploy, demo rehearsal | In progress: Grafana served at `/grafana/` through the web container | `walkthroughs/PHASE_7_WALKTHROUGH.md` §5 |
+| 10 | Signal Atlas in the app, README with recorded demos, analysis charts | **Done** | `walkthroughs/SIGNAL_ATLAS_WALKTHROUGH.md` |
 
 ## What exists now
 
@@ -154,6 +160,9 @@ Last updated: 2026-12-04 · Phases 0–8 on `main` (183 tests); post-merge revie
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-12 | Signal Atlas ships as static files under `frontend/public/atlas/`, not as a console route | It was built framework-free and works without the API; nginx serves it as is, so the simulator stays up even when the API is down |
+| 2026-12-12 | README demo block sits between `showcase` markers and the Docs page drops it | GitHub readers get recordings; inside the app the same file stays a setup guide |
+| 2026-12-12 | `absolute_redirect off` in nginx | `/atlas` and `/grafana` redirected to port 80 and lost the public port |
 | 2026-12-04 | Product name **Probaho** (প্রবাহ, "flow") | Short, Bangla, on-theme |
 | 2026-12-04 | Single FastAPI process, roles as guarded modules | Clear demonstrable behaviour over infrastructure |
 | 2026-12-04 | In-memory working copy + Supabase write-through | Fast ranking path; keeps serving if the venue network drops |

@@ -1,12 +1,84 @@
 # Probaho (প্রবাহ)
 
-**Water Loss & Leak Prioritization Command Platform** — NSUCEC NeuraHack 2026 Final, Team GTA VII.
+**Water Loss & Leak Prioritization Command Platform.** Champion of NSUCEC NeuraHack 2026, Team GTA VII.
+
+<!-- showcase:start -->
+![Champion: NSUCEC NeuraHack 2026](https://img.shields.io/badge/Champion-NSUCEC%20NeuraHack%202026-f2a600?style=for-the-badge)
+![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?style=for-the-badge)
+![React 19](https://img.shields.io/badge/UI-React%2019-257de0?style=for-the-badge)
+![Docker Compose](https://img.shields.io/badge/run-docker%20compose%20up-0b1f33?style=for-the-badge)
+![Synthetic data](https://img.shields.io/badge/data-synthetic-6a4ce2?style=for-the-badge)
+
+![Probaho homepage: a 3D model of the eight Dhaka DMAs with live figures from the API](docs/media/landing.png)
+<!-- showcase:end -->
 
 Probaho helps a water utility's control room decide what to investigate first. It ingests imperfect
 feeds (DMA metrics, pressure events, work orders, citizen reports), reads them with four distinct
 intelligence roles, fuses them through one named, versioned policy layer, and shows a ranked,
 explained, confidence-rated queue. **The platform recommends; people decide.** It never dispatches
 crews, operates valves, changes bills or calls anything theft.
+
+<!-- showcase:start -->
+## See it run
+
+Every clip and screenshot below is a recording of the app in this repository, started with
+`docker compose up` on the organizers' Data_Pack. Nothing is mocked.
+
+### Signal Atlas, the pipeline simulator
+
+The atlas at `/atlas/` replays the whole pipeline as one picture: signals arrive, the ingest gate
+intercepts bad rows, four roles read the data, the fusion policy ranks the DMAs, and a crew plan is
+suggested. The clip steps through the five stages on the baseline, then switches to Scenario C
+(stale pressure feed) and to B + C together. The queue, the fired rules and the degraded banner all
+change with the scenario.
+
+![Signal Atlas flow view stepping through Signals, Intercept, Discover, Detect and Act, then replaying scenarios C and B + C](docs/media/atlas-flow.gif)
+
+The same 70 nodes and 137 edges as a 3D network. It can be rotated, zoomed and searched, and every
+card opens the evidence behind it. Here the baseline gives way to Scenario B (citizen report flood).
+
+![Signal Atlas 3D network view rotating, then switching to scenario B](docs/media/atlas-network.gif)
+
+### Operator console
+
+Replaying B + C in the console: the Scenarios page shows the queue before and after, the top bar
+turns to Degraded, four items ask for review and the crew suggestions are withdrawn, because a
+stale pressure feed caps confidence.
+
+![Console: replaying scenarios B and C together, then the Command center in degraded mode](docs/media/console-replay.gif)
+
+| Command center | Intelligence |
+|---|---|
+| ![Ranked queue with a 3D map of the DMAs](docs/media/console-command.png) | ![What each of the four roles reads for every DMA](docs/media/console-intelligence.png) |
+| **Scenarios** | **Data & ingest** |
+| ![Scenario replay page with bundles A to E](docs/media/console-scenarios.png) | ![Sources, uploads and the rejection log](docs/media/console-ingest.png) |
+
+### Model evidence
+
+The temporal role ships `pattern_v2`, a three-model vote picked from a 15-member tournament. On a
+corpus from a generator seed that was never used for training or selection (Shifted B, 33,650 DMA
+days) it scores macro F1 0.877 against 0.808 for the model it replaced, and calls a normal day a
+loss 0.37 % of the time against 2.42 %.
+
+![pattern_v2 evaluation: F1 per pattern, macro F1 by split, false alarms, confusion matrix, prediction-set coverage, tournament](analysis/01_temporal_pattern_model.png)
+
+The fusion layer turns four role readings into one rank:
+`priority = (0.40 risk + 0.25 impact + 0.20 urgency + 0.15 corroboration) x (0.6 + 0.4 x confidence)`.
+
+![Fusion queue: factor contributions per DMA, rank and pattern in each scenario, confidence and review flags](analysis/07_fusion_queue.png)
+
+One sheet per intelligence layer, with the scripts that draw them, is in [`analysis/`](analysis/).
+<!-- showcase:end -->
+
+## How it decides
+
+| Stage | What happens |
+|---|---|
+| 1. Signals | Nine source types arrive: the DMA master list, DMA metrics, pressure events, work orders, citizen reports in Bangla, English and Banglish, critical sites, crews, a landmark gazetteer and DMA boundaries |
+| 2. Intercept | Every row is checked against JSON Schema and the DMA reference list. Bad rows are rejected with a reason code, organizer ground-truth tags are held back for validation only, documented quirks are coerced and logged |
+| 3. Discover | Four roles read the data on their own evidence: temporal / NRW anomaly (`pattern_v2`, `anomaly_v2`), hydraulic stress, citizen-report NLP, impact ranker |
+| 4. Detect | The fusion policy `fusion-1.0` weighs the roles, resolves disagreements with named rules F1 to F12, and gives each DMA a rank, a confidence and, when it should, `review_required` |
+| 5. Act | A crew plan is suggested for the items that are safe to act on. A coordinator assigns, a crew lead acknowledges, and every step lands in an audit trail. Nothing is dispatched automatically |
 
 ## Quick start
 
@@ -21,6 +93,7 @@ About 3 GB of free disk for the images; the first build downloads Python and Nod
 |---|---|
 | Landing page (live data) | http://localhost:8080 |
 | Operator console | http://localhost:8080/app (Command center, Data & ingest, Intelligence, Cases, Scenarios, Health, Docs) |
+| Signal Atlas (pipeline simulator) | http://localhost:8080/atlas/ |
 | Health check | http://localhost:8080/api/health |
 | API docs (OpenAPI) | http://localhost:8080/api/docs |
 
@@ -82,6 +155,26 @@ Every replay goes through the same validation as an upload, is idempotent, and c
 
 Click-by-click: [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md).
 
+## Signal Atlas
+
+`/atlas/` is a static page (`frontend/public/atlas/`, no framework, fonts bundled) served by the web
+container next to the console. It draws `data/snapshot.js`, which is the output of the real pipeline
+(`backend/app`: ingest, four roles, `fusion-1.0`, crew plan) run in memory on the Data_Pack for seven
+states: the baseline, Scenarios A to E, and B + C together, plus the replay of `invalid_ingest.csv` at
+the ingest gate. Three views (Flow, Network, Directory), a staged trace with play and step controls,
+search, and a detail panel per node. Its footer names the branch and commit the snapshot came from.
+
+Regenerate the snapshot after the models, the policy or the data change:
+
+```bash
+docker compose build api
+docker compose run --rm --no-deps -v "$PWD:/repo" api python /repo/scripts/export_atlas_snapshot.py "$(git rev-parse --abbrev-ref HEAD)@$(git rev-parse --short HEAD)"
+docker compose up -d --build web
+```
+
+The charts in `analysis/` are regenerated the same way: `analysis/collect.py` in the API image, then
+`python analysis/plot.py` (needs matplotlib).
+
 ## Tests
 
 ```bash
@@ -131,6 +224,8 @@ sudo ufw allow 80/tcp                    # or the WEB_PORT you chose; also open 
 curl http://localhost/api/health
 ```
 
+Update a running server after a push: `git pull && docker compose up -d --build`.
+
 The mutating endpoints (reset, upload, samples, scenario replay, case actions, chaos switches) are unauthenticated, which is fine for a closed demo and
 must be limited before exposing the instance to strangers (see `docs/RESPONSIBLE_DESIGN.md`).
 
@@ -142,10 +237,14 @@ must be limited before exposing the instance to strangers (see `docs/RESPONSIBLE
 | `backend/tests/` | pytest suites on the real Data_Pack |
 | `backend/train/` | Offline pattern-model tournament (protocol in `common.py`); never part of the running app |
 | `frontend/src/` | React + Vite landing page and the operator console (`console/`) |
+| `frontend/public/atlas/` | Signal Atlas, the pipeline simulator served at `/atlas/` |
+| `scripts/` | `export_atlas_snapshot.py`, which computes the atlas snapshot from the real pipeline |
+| `analysis/` | One chart sheet per intelligence layer, with `collect.py` and `plot.py` |
 | `loadtest/`, `monitoring/` | k6 script and results; Prometheus and Grafana configuration |
 | `supabase/schema.sql` | Database schema, run once |
 | `Data_Pack/` | Organizers' schemas, samples and scenarios (unchanged) |
 | `Gemma-Bhai/` | Synthetic data generator and its note (offline) |
+| `docs/media/` | Recordings and screenshots used in this README |
 | `docs/` | `ARCHITECTURE.md`, `DATA_NOTE.md`, `RESPONSIBLE_DESIGN.md`, `DEMO_SCRIPT.md`, `INGEST.md`, `QUEUE_CONTRACT.md` |
 | `walkthroughs/` | Per-phase test scripts with expected results |
 | `IMPLEMENTATION_PLAN.md`, `IMPLEMENTATION_STATUS.md` | Design contract and live status |
@@ -160,6 +259,11 @@ must be limited before exposing the instance to strangers (see `docs/RESPONSIBLE
 - In the app: **Docs** page (`/app/docs`) renders these files.
 
 All data is synthetic. Nothing here maps to real utility assets or customers.
+
+## Team
+
+Team GTA VII, Champion of NSUCEC NeuraHack 2026. The organizers' Data_Pack, schemas and scenarios are
+theirs and are included unchanged.
 
 ## Frontend development (optional)
 
